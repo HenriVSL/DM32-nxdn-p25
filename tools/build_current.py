@@ -320,7 +320,7 @@ def main():
 	ap.add_argument('--bench-tx-1p25m', action='store_true',
 	                help='write the 220–230 MHz bench build with a separate name and output directory')
 	ap.add_argument('--lcd-gap-ns', type=int, metavar='NS',
-	                help="least time between two LCD bus bytes (default: the first driver's wait, measured at start)")
+	                help='least time between two LCD bus bytes (default 0: no wait; the first driver\'s wait was 404 ns)')
 	ap.add_argument('--monitor-cw-tests-only', action='store_true',
 	                help='run native Monitor Scan/CW regression tests without fetching or building firmware')
 	args = ap.parse_args()

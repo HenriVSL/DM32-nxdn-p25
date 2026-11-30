@@ -1,3 +1,19 @@
+diff --git a/boards/dm32/board.mk b/boards/dm32/board.mk
+index a706d3a..422110f 100644
+--- a/boards/dm32/board.mk
++++ b/boards/dm32/board.mk
+@@ -14,8 +14,9 @@ BOARD_DIRS := boards/dm32 drivers/rf/rfbus drivers/rf/fd6818 drivers/rf/subaudio
+ # 40 KB default) and has 320 rows
+ MCU_DEFS   += -DGFX_INDEXED=1 -DGFX_FB_BYTES=38400u -DGFX_MAX_ROWS=320u
+ # The least time between two LCD bus bytes in ns (display_dm32.c, hardware-dm32.md 7.1). Empty: the first driver's
+-# wait after a byte, measured at start. Find a shorter one on the radio with CHIP_REG chip 1 before setting it here
+-CONFIG_DM32_LCD_GAP_NS ?=
++# wait after a byte, measured at start. 0, plain stores without a wait, drew clean on a DM-32UV at 37 ms a frame
++# (the measured wait: 133 ms)
++CONFIG_DM32_LCD_GAP_NS ?= 0
+ ifneq ($(strip $(CONFIG_DM32_LCD_GAP_NS)),)
+ MCU_DEFS   += -DCONFIG_DM32_LCD_GAP_NS=$(strip $(CONFIG_DM32_LCD_GAP_NS))u
+ endif
 diff --git a/boards/dm32/display_dm32.c b/boards/dm32/display_dm32.c
 index 4a8754c..0120de2 100644
 --- a/boards/dm32/display_dm32.c
