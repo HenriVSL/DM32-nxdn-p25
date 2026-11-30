@@ -1,0 +1,67 @@
+diff --git a/boards/dm32/display_dm32.c b/boards/dm32/display_dm32.c
+index 4a8754c..0120de2 100644
+--- a/boards/dm32/display_dm32.c
++++ b/boards/dm32/display_dm32.c
+@@ -12,8 +12,9 @@
+ // them (3.10). That time is kept on the free-running 84 MHz cycle counter, from one store to the next, so the
+ // palette lookup runs inside it instead of after it. Its default is the first driver's wait after a byte (a short
+ // counting loop, byte_gap()) measured at init; CONFIG_DM32_LCD_GAP_NS sets another, and the debug link's CHIP_REG
+-// chip 1 changes it at run time for a bench check (hardware-dm32.md 7.1). The transfer times are counted for the
+-// debug link's board section and the diagnostics page.
++// chip 1 changes it at run time for a bench check (hardware-dm32.md 7.1). A gap of 0 drops the cycle counter from
++// the loop altogether: each of its reads is a slow APB load, about half the time a byte took at gap 0 with it. The
++// transfer times are counted for the debug link's board section and the diagnostics page.
+ #include "dm32.h"
+ #include "config.h"
+ #include "pins.h"
+@@ -79,9 +80,18 @@ static void wait_ready(void)
+ }
+ 
+ // One byte to the controller, at least gap cycles after the one before
++static inline __attribute__((always_inline)) bool no_wait(void)
++{
++	return gap == 0 && !poll_ready;
++}
++
+ static inline __attribute__((always_inline)) void put(volatile uint32_t *reg, uint8_t v)
+ {
+ 	uint32_t t;
++	if (no_wait()) {
++		*reg = v;
++		return;
++	}
+ 	do {
+ 		t = hrc_cycles();
+ 	} while (t - last < gap);
+@@ -109,6 +119,9 @@ static void bus_end(void)
+ {
+ 	// The last byte is out before the key scan may take the data lines, whatever gap a bench check set
+ 	uint32_t wait = gap > gap_old ? gap : gap_old;
++	if (no_wait()) {
++		last = hrc_cycles();	// the stores without a wait kept no time: count it from here
++	}
+ 	while (hrc_cycles() - last < wait) {
+ 	}
+ 	dm32_lcdbus_unlock();
+@@ -141,6 +154,21 @@ static void bus_pixels_indexed(const uint8_t *row, const uint16_t *palette, uint
+ 		pal_hi[i] = (uint8_t)(palette[i] >> 8);
+ 		pal_lo[i] = (uint8_t)palette[i];
+ 	}
++	if (no_wait()) {
++		volatile uint32_t *d = &LCDC_DATA;
++		for (uint32_t x = 0; x + 1u < n; x += 2u) {
++			uint8_t b = *row++;
++			*d = pal_hi[b >> 4];
++			*d = pal_lo[b >> 4];
++			*d = pal_hi[b & 0x0Fu];
++			*d = pal_lo[b & 0x0Fu];
++		}
++		if (n & 1u) {
++			*d = pal_hi[*row >> 4];
++			*d = pal_lo[*row >> 4];
++		}
++		return;
++	}
+ 	for (uint32_t x = 0; x + 1u < n; x += 2u) {
+ 		uint8_t b = *row++;
+ 		put(&LCDC_DATA, pal_hi[b >> 4]);

@@ -279,6 +279,8 @@ def prepare(tree, dstar=False):
 	# DM-32UV display: LCD bus wait on the cycle counter with the palette lookup inside it, transfer timing in the
 	# debug link and diagnostics, CHIP_REG chip 1 to try a shorter wait on the radio
 	run('git', 'apply', '--binary', PATCH_DIR / 'dm32-lcd-bus-timing.patch', cwd=tree)
+	# Gap 0: plain stores, no cycle counter read per byte (about half the transfer time at gap 0 with it)
+	run('git', 'apply', '--binary', PATCH_DIR / 'dm32-lcd-fast-path.patch', cwd=tree)
 	run('git', 'submodule', 'update', '--init', '--depth=1', 'third_party/FreeRTOS-Kernel', cwd=tree)
 
 
