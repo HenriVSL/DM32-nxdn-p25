@@ -5,6 +5,11 @@ cd "$(dirname "$0")/.."
 task_root=$(pwd)
 task_jobs=${JOBS:-8}
 task_prefix="$task_root/toolchain"
+# GCC 14 sources predate the C23/C++20 defaults of newer host compilers (GCC 15+): libcody
+# fails on char8_t under C++20 and accepts only exactly C++11. Pin the host dialects.
+CFLAGS=${CFLAGS:-"-O2 -std=gnu17"}
+CXXFLAGS=${CXXFLAGS:-"-O2 -std=gnu++11"}
+export CFLAGS CXXFLAGS
 # SOURCES_ONLY=research/toolchain fetches just the compiler sources (CI); unset, every research input
 python3 tools/sources.py fetch ${SOURCES_ONLY:+--only "$SOURCES_ONLY"}
 mkdir -p build/binutils build/gcc logs
