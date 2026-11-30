@@ -1,4 +1,4 @@
-.PHONY: sources toolchain analyze host-test protocol-test codec-test modem-test runtime-test voice-test native-test firstboot-test receive-audio-test radiofoundry target test
+.PHONY: sources toolchain analyze host-test protocol-test codec-test modem-test runtime-test voice-test native-test firstboot-test receive-audio-test radiofoundry target test flash flash-dry-run serve-flasher
 
 sources:
 	python3 tools/sources.py fetch
@@ -35,6 +35,16 @@ runtime-test:
 
 target:
 	python3 tools/build_target.py
+
+# Flash your own build (docs/flashing-cli.md). FLASH_ARGS: e.g. --stock FILE, --variant multimode, --rfoundry-enter
+flash:
+	python3 tools/flash_dm32.py $(FLASH_ARGS)
+
+flash-dry-run:
+	python3 tools/flash_dm32.py --dry-run $(FLASH_ARGS)
+
+serve-flasher:
+	python3 tools/serve_flasher.py $(SERVE_ARGS)
 
 voice-test:
 	python3 tools/test_voice.py
