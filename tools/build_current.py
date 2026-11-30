@@ -273,6 +273,9 @@ def prepare(tree, dstar=False):
 		run('git', 'apply', '--binary', PATCH_DIR / 'issue159-dstar-integration-tests.patch', cwd=tree)
 	run('python3', tree / 'tools/i18n.py', '--sync', cwd=tree)
 	run('git', 'apply', '--binary', '--unidiff-zero', PATCH_DIR / 'issue159-chinese-translations.patch', cwd=tree)
+	# Default (Pink style) boot screen: board, firmware version and the owner's boot text, no picture. A startup image
+	# set in the web CPS still replaces it (CONFIG_SPLASH_IMAGE)
+	run('git', 'apply', '--binary', PATCH_DIR / 'text-boot-screen.patch', cwd=tree)
 	run('git', 'submodule', 'update', '--init', '--depth=1', 'third_party/FreeRTOS-Kernel', cwd=tree)
 
 
