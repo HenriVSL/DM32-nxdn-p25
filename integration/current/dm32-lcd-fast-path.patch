@@ -15,7 +15,7 @@ index a706d3a..422110f 100644
  MCU_DEFS   += -DCONFIG_DM32_LCD_GAP_NS=$(strip $(CONFIG_DM32_LCD_GAP_NS))u
  endif
 diff --git a/boards/dm32/display_dm32.c b/boards/dm32/display_dm32.c
-index 4a8754c..0120de2 100644
+index 4a8754c..a04c84c 100644
 --- a/boards/dm32/display_dm32.c
 +++ b/boards/dm32/display_dm32.c
 @@ -12,8 +12,9 @@
@@ -30,6 +30,15 @@ index 4a8754c..0120de2 100644
  #include "dm32.h"
  #include "config.h"
  #include "pins.h"
+@@ -29,7 +30,7 @@
+ #define LCDC_CFG		REG32(LCDC_BASE + 0x10)
+ #define LCDC_EN			REG32(LCDC_BASE + 0x28)	// b0 enable, b1 ready
+ #define LCDC_EN_READY		0x2u
+-#define LCDC_CFG_VALUE		0x303u
++#define LCDC_CFG_VALUE		0x101u	// the stock 0x303 also works; 0x101 drew clean on a DM-32UV, ~12% faster a frame
+ #define LCDC_PINS_MASK		0xFFF80107u		// IO_DIPLEX2 &= this: CS, RS, WR, DB0-DB7 to the controller
+ 
+ #define PANEL_W			240u
 @@ -79,9 +80,18 @@ static void wait_ready(void)
  }
  
@@ -81,3 +90,25 @@ index 4a8754c..0120de2 100644
  	for (uint32_t x = 0; x + 1u < n; x += 2u) {
  		uint8_t b = *row++;
  		put(&LCDC_DATA, pal_hi[b >> 4]);
+diff --git a/docs/spec/hardware-dm32.md b/docs/spec/hardware-dm32.md
+index 652a8c2..2508dd7 100644
+--- a/docs/spec/hardware-dm32.md
++++ b/docs/spec/hardware-dm32.md
+@@ -300,7 +300,7 @@ Bank interrupt vectors: GPIO B = 46, GPIO A = 47, GPIO C = 49.
+ |---|---|
+ | 0x00 | write: command byte to the panel (RS low) |
+ | 0x04 | write: data byte to the panel (RS high) |
+-| 0x10 | configuration; RadioFoundry writes 0x303 |
++| 0x10 | configuration; RadioFoundry writes 0x101 (the stock firmware 0x303) |
+ | 0x28 | bit 0 enable (set), bit 1 ready (poll until 1 after enabling) |
+ 
+ The bus pins (CS, RS, WR, DB0–DB7) are handed to the controller by clearing IO_DIPLEX2 bits 3–7 and 9–18 (IO_DIPLEX2 &= 0xFFF80107). RD (PTC6) stays a GPIO held high; NRESET is GPIO 0x42. A short delay (a few cycles) after each byte is needed. A byte stored sooner is lost; no busy flag is known (the timing, and how to check a shorter one: 7.1).
+@@ -690,7 +690,7 @@ restart.
+ | 0x01 | r | the first driver's wait, measured at start, ns |
+ | 0x02 | r/w | 1: also wait for the controller's ready bit (0x28 bit 1) before each byte (a test whether it is a busy flag) |
+ | 0x03 | r | with 0x02 on, the bytes that found that bit low first; a write zeroes the count. Above 0 means the bit tracks the transfer |
+-| 0x04 | r/w | the controller's configuration word (0x303 at start; field meanings unknown) |
++| 0x04 | r/w | the controller's configuration word (0x101 at start; field meanings unknown: 0x303, 0x202 and 0x101 all drew clean, 0x101 fastest) |
+ | 0x05 | r | `lcd.frame_us`; a write resets the transfer counts |
+ | 0x10-0x12 | r | GPIO A / B / C pins whose input level changes 4 to 40 times in 50 ms (40-400 Hz), with the LCD bus held: a candidate for the tearing effect line, which follows the panel's refresh (about 60 Hz). Read only |
+ 
