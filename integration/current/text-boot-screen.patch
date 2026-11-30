@@ -1,0 +1,103 @@
+diff --git a/core/ui/ui_screens.c b/core/ui/ui_screens.c
+index 89c9844..0c2722a 100644
+--- a/core/ui/ui_screens.c
++++ b/core/ui/ui_screens.c
+@@ -41,7 +41,6 @@ static uint8_t ui_accent;	// UI_ACCENT_*
+ static bool ui_strip_fill;
+ 
+ #if CONFIG_UI_KAWAII
+-#include "kawaii_photo.h"
+ #define ROSE_PAPER RGB565(255, 240, 245)
+ #define ROSE_CARD RGB565(255, 250, 252)
+ #define ROSE_SOFT RGB565(255, 213, 229)
+@@ -127,41 +126,41 @@ static void kawaii_center(const font_t *f, int y, const char *text, color_t c)
+ 	gfx_text(f, (gfx_width() - gfx_text_width(f, fit)) / 2, y, fit, c);
+ }
+ 
++// The boot screen is text only: the board and firmware version on a card, the owner's boot text (CPS) beneath it
+ static void kawaii_boot(const char *board_name, const char *version, const char *line1, const char *line2)
+ {
+ 	int w = gfx_width(), h = gfx_height();
+-	int side = h >= 300 ? 192 : 144, x = (w - side) / 2, y = h >= 300 ? 35 : 20;
++	const ui_layout_t *L = &ui_layout;
++	const char *lines[2] = { line1 != NULL ? line1 : "", line2 != NULL ? line2 : "" };
++	int n_lines = (lines[0][0] != '\0') + (lines[1][0] != '\0');
++	const font_t *lf = L->medium;
++	for (int i = 0; i < 2; i++)
++		if (gfx_text_width(lf, lines[i]) > w - 16)
++			lf = L->small;
++	// Stack, centered: the bow, the card, the owner's lines, the hearts
++	int pad = 16, card_h = pad + L->large->h + 6 + L->small->h + pad;
++	int lines_h = n_lines > 0 ? 14 + n_lines * lf->h : 0;
++	int y = (h - (11 + card_h + lines_h + 10 + 6)) / 2 + 11;
++	if (y < 11)
++		y = 11;
+ 	gfx_clear(ROSE_PAPER);
+-	kawaii_card(x - 5, y - 5, side + 10, side + 10, ROSE_SOFT);
+-	kawaii_bow(w / 2 - 9, y - 16, ROSE_ACCENT);
+-	kawaii_star(6, y + 20, ROSE_ACCENT);
+-	kawaii_star(w - 13, y + side - 25, ROSE_ACCENT);
+-	for (int py = 0; py < side; py++)
+-		for (int px = 0; px < side; px++) {
+-			unsigned i = (unsigned)(py * 192 / side) * 192u + (unsigned)(px * 192 / side);
+-			uint8_t b = kawaii_photo[i / 2u];
+-			gfx_pixel(x + px, y + py, kawaii_photo_palette[(i & 1u) ? b & 15u : b >> 4]);
+-		}
+-	int ly = y + side + 12;
+-	if (line1 != NULL && line1[0]) {
+-		kawaii_center(ui_layout.small, ly, line1, ROSE_INK);
+-		ly += ui_layout.small->h;
+-	}
+-	if (line2 != NULL && line2[0]) {
+-		kawaii_center(ui_layout.small, ly, line2, ROSE_INK);
+-		ly += ui_layout.small->h;
++	kawaii_card(16, y, w - 32, card_h, ROSE_SOFT);
++	kawaii_bow(w / 2 - 9, y - 11, ROSE_ACCENT);
++	kawaii_star(4, y + card_h / 2 - 3, ROSE_ACCENT);
++	kawaii_star(w - 11, y + card_h / 2 - 3, ROSE_ACCENT);
++	kawaii_center(L->large, y + pad, board_name, ROSE_INK);
++	kawaii_center(L->small, y + pad + L->large->h + 6, version, ROSE_ACCENT);
++	int ly = y + card_h + (n_lines > 0 ? 14 : 0);
++	for (int i = 0; i < 2; i++) {
++		if (lines[i][0] == '\0')
++			continue;
++		kawaii_center(lf, ly, lines[i], ROSE_INK);
++		ly += lf->h;
+ 	}
+-	if (ly + 12 < h - ui_layout.tiny->h - 3) {
+-		kawaii_heart(w / 2 - 15, ly + 2, ROSE_ACCENT);
+-		kawaii_heart(w / 2 + 8, ly + 2, ROSE_ACCENT);
++	if (ly + 16 <= h) {
++		kawaii_heart(w / 2 - 15, ly + 10, ROSE_ACCENT);
++		kawaii_heart(w / 2 + 8, ly + 10, ROSE_ACCENT);
+ 	}
+-	char foot[48];
+-	sbuf_t b;
+-	sb_init(&b, foot, sizeof foot);
+-	sb_str(&b, board_name);
+-	sb_chr(&b, ' ');
+-	sb_str(&b, version);
+-	kawaii_center(ui_layout.tiny, h - ui_layout.tiny->h - 2, foot, ROSE_INK);
+ }
+ #else
+ #define kawaii() false
+diff --git a/tests/host/uiFlowTest.c b/tests/host/uiFlowTest.c
+index c33fbb7..58d71f4 100644
+--- a/tests/host/uiFlowTest.c
++++ b/tests/host/uiFlowTest.c
+@@ -2433,11 +2433,10 @@ int main(void)
+ 			printf("FAIL kawaii startup preserves owner text and replaces branding: %s\n", err);
+ 			fails++;
+ 		}
+-		uint8_t paper[2], photo[2];
+-		gfx_read_rgb565(0, paper, sizeof paper);
+-		gfx_read_rgb565((55u * 240u + 45u) * 2u, photo, sizeof photo);
+-		if (memcmp(paper, photo, sizeof paper) == 0) {
+-			printf("FAIL kawaii startup photograph was not drawn\n");
++		// No picture: the board and the firmware version are the boot screen's own text
++		sim_reset(sim_geom_find("240x320i10x5"), SIM_MAP_K);
++		if (!sim_run("splash expect:shows=Simulator expect:shows=a1b2c3d4", err, sizeof err)) {
++			printf("FAIL kawaii startup shows the board and version: %s\n", err);
+ 			fails++;
+ 		}
+ 	}

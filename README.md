@@ -110,7 +110,7 @@ the following is lost:
 | Four AES keys in EEPROM (`0x7C00`) and the per-channel key in byte `0x32` | Keys go in the codeplug keyring (web CPS, Radio tab). **Reload your keys** after updating and check the channels that had AES |
 | P25 Phase 2 (TDMA) | Not available. (P25 trunked TX came back with the current base: see the status table) |
 | Per-channel DMR AES-256 (byte `0x32`) | Per-channel selection in the editor and on the radio. **Radio default** uses the general privacy setting |
-| «Rosa» (pink) theme, free-text DMR messages | The Rosa theme is back as the Kawaii layer (`CONFIG_UI_KAWAII`, `7c972f0`): light pink theme across the whole UI and a boot picture. The old series' free-text DMR messages are still out; what this base brings is RadioFoundry's DMR SMS/TMS |
+| «Rosa» (pink) theme, free-text DMR messages | The Rosa theme is back as the Kawaii layer (`CONFIG_UI_KAWAII`, `7c972f0`): light pink theme across the whole UI. The default boot screen is text only (radio, version and the CPS boot text; see [docs/boot-screen.png](docs/boot-screen.png)); a startup image loaded from the web CPS still replaces it. The old series' free-text DMR messages are still out; what this base brings is RadioFoundry's DMR SMS/TMS |
 
 On the author's radio, updating from the previous version kept channels and calibration. Always make the backup
 the flasher offers. The previous patch series remains in `integration/radiofoundry/` and `docs/` as history; it is no longer built.
