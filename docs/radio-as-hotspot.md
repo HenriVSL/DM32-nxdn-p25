@@ -15,9 +15,16 @@ On a unit whose switch makes poor contact, bridge it:
 - The radio then boots as soon as a battery (or a battery eliminator) is connected, and stays on.
 - Power it off by removing the battery or switching off the supply.
 
-This was done on one unit with a shaky switch: it boots and stays up with the pads bridged. The firmware needs no
-change. If a bridged radio switches itself off a second after booting, the knob's off signal is wired apart from the
-bridge, and the firmware has to be told to ignore it.
+The switch has two pins, part of the volume knob on the top board. As measured on one unit, it only connects the
+BAT and SW pads. The off signal (GPIO 0x10) therefore comes from the main board watching SW. With the pads bridged,
+SW always carries the battery voltage and the firmware always reads the knob as on. A damaged top board (channel
+knob, volume, LEDs) can't switch the radio off.
+
+This was done on one unit with a shaky switch and a damaged top board: it boots and stays up with the pads bridged.
+The firmware needs no change.
+
+Instead of a solder bridge, a small toggle switch wired across BAT and SW gives the radio a working power switch
+again. The firmware treats it as the knob: switching off saves the state and powers down normally.
 
 ## Setup
 
