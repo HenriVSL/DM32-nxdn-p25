@@ -1,71 +1,71 @@
-# Monitor Scan y Morse en el DM-32UV
+# Monitor Scan and Morse on the DM-32UV
 
-## Qué permite la placa
+## What the board allows
 
-En las dos configuraciones RF del DM-32UV, la ruta de barrido usa la
-sintonía del FD6818 y lee RSSI del registro 0x67 después de cada cambio.
-No se ha identificado un contador de frecuencia de banda ancha en esa ruta.
-Los intervalos quedan sujetos al enganche del PLL, la cuadrícula elegida y
-el tiempo necesario para recibir tramas válidas de cada modo. Un pico de
-RSSI identifica una señal candidata. El modo y sus metadatos requieren
-evidencia del receptor en esa frecuencia.
+In both RF configurations of the DM-32UV, the sweep path uses the
+FD6818 tuning and reads RSSI from register 0x67 after each change.
+No wideband frequency counter has been identified on that path.
+Intervals are bound by PLL lock, the chosen grid and
+the time needed to receive valid frames for each mode. An RSSI peak
+identifies a candidate signal. The mode and its metadata require
+evidence from the receiver on that frequency.
 
-El FD6818 entrega audio demodulado al altavoz por la ruta FM o al HR_C7000
-por la ruta digital. La lectura `PHASE_OUT` del HR_C7000 informa extremos
-de fase de la vía AF. El código de la placa carece de una salida de I/Q
-coherente o de un BFO comprobado para recuperar el batido de una portadora
-CW. Los valores conocidos de unos registros del FD6818 coinciden con
-el BK4819. El resto, incluido su posible modo SSB, requiere evidencia
-independiente.
+The FD6818 delivers demodulated audio to the speaker via the FM path or to the HR_C7000
+via the digital path. The HR_C7000 `PHASE_OUT` reading reports phase
+extremes of the AF path. The board code lacks a coherent I/Q output
+or a verified BFO to recover the beat note of a CW
+carrier. The known values of some FD6818 registers match
+the BK4819. The rest, including its possible SSB mode, requires independent
+evidence.
 
-Morse experimental usa las transiciones de la envolvente RSSI para reconocer
-marcas y espacios. Su selectividad parte del filtro de RF probado para FM
-estrecha. Un decodificador de envolvente tiene dificultades con interferencia,
-desvanecimiento y estaciones simultáneas dentro del filtro. La preescucha y
-la práctica Morse usan el altavoz. El ID Morse de SFR ya existente emite
-un tono modulado en FM. El código de SFR no establece una ruta de
-portadora A1A. El control del PLL y del PA para A1A requiere verificar un
-portador sin modulación y medir la forma de sus flancos y sus emisiones
-adyacentes en una carga de 50 Ω.
+Experimental Morse uses the transitions of the RSSI envelope to recognize
+marks and spaces. Its selectivity comes from the RF filter tested for narrow
+FM. An envelope decoder struggles with interference,
+fading and simultaneous stations within the filter. Pre-listening and
+Morse practice use the speaker. The existing SFR Morse ID emits
+an FM-modulated tone. The SFR code does not establish an A1A
+carrier path. PLL and PA control for A1A requires verifying an
+unmodulated carrier and measuring the shape of its edges and its
+adjacent emissions into a 50 Ω load.
 
-- [Hardware DM-32UV de RadioFoundry](https://radiofoundry.org/docs/spec/hardware-dm32)
-- [HR_C7000, referencia del módem fijada en la compilación](https://github.com/RadioFoundry/RadioFoundry/blob/e89121e97a314f0ddd0475f848713ba10710d7db/docs/spec/modem-hrc7000.md)
-- [Identificación Morse de SFR](https://radiofoundry.org/docs/spec/sfr)
+- [RadioFoundry DM-32UV hardware](https://radiofoundry.org/docs/spec/hardware-dm32)
+- [HR_C7000, modem reference pinned in the build](https://github.com/RadioFoundry/RadioFoundry/blob/e89121e97a314f0ddd0475f848713ba10710d7db/docs/spec/modem-hrc7000.md)
+- [SFR Morse identification](https://radiofoundry.org/docs/spec/sfr)
 
-## Instalación y compilación
+## Installation and building
 
-En **Custom Modes** del flasher elige **Monitor Scan**, **CW** o ambos.
-La release incluye esas combinaciones con los modos digitales de Full,
-Multimode y DMR + FM. El flasher ofrece compilar localmente las demás
-combinaciones. Los tres perfiles estándar dejan ambos módulos apagados.
+In the flasher's **Custom Modes**, choose **Monitor Scan**, **CW** or both.
+The release includes those combinations with the digital modes of Full,
+Multimode and DMR + FM. The flasher offers to build the other
+combinations locally. The three standard profiles leave both modules off.
 
 ```sh
 python3 tools/build_current.py --monitor-cw-tests-only
 python3 tools/build_current.py --tree build/monitor-cw --with monitor-scan --with cw
 ```
 
-`MONITOR_SCAN` y `CW` son opciones independientes. Los perfiles Full,
-Multimode y DMR + FM las dejan desactivadas por defecto. El manifiesto
-declara qué módulos conoce la compilación y cuáles trae habilitados.
-Monitor Scan y la práctica Morse usan ajustes de sesión. Los canales que se
-guardan usan los tipos y el indicador RX Only del codeplug existente.
+`MONITOR_SCAN` and `CW` are independent options. The Full,
+Multimode and DMR + FM profiles leave them disabled by default. The manifest
+declares which modules the build knows about and which ones it has enabled.
+Monitor Scan and Morse practice use session settings. Saved
+channels use the existing codeplug's types and RX Only flag.
 
-Abre **Herramientas → Escaneo cercano** o **Herramientas → Morse**. Desde el
-VFO, abre **Rápido** y pulsa **#** para mostrar **Señales**. Configura banda
-o límites, paso, umbral y modo antes de iniciar el barrido. Un resultado
-mantiene la frecuencia para escucharla y permite continuar, omitir o
-guardar. Una frecuencia sin modo identificado o con envolvente Morse
-puede guardarse como referencia **FM RX Only**.
+Open **Tools → Nearby scan** or **Tools → Morse**. From the
+VFO, open **Quick** and press **#** to show **Signals**. Set the band
+or limits, step, threshold and mode before starting the sweep. A result
+holds the frequency so you can listen to it and lets you continue, skip or
+save. A frequency with no identified mode, or with a Morse envelope,
+can be saved as an **FM RX Only** reference.
 
-- [Procedimiento de Monitor Scan](monitor-scan.md)
-- [Configuración y práctica Morse](cw-envelope.md)
+- [Monitor Scan procedure](monitor-scan.md)
+- [Morse configuration and practice](cw-envelope.md)
 
-## Validación con capturas
+## Validation with captures
 
-El conjunto de interoperabilidad prueba los receptores MMDVM sobre símbolos
-generados por el núcleo de radio. MMDVM-IQ evalúa NXDN96 a un reloj de
-2400 símbolos/s para comprobar el contenido de las tramas. Esa prueba
-de protocolo no mide adquisición NXDN96 a su reloj de RF nativo.
+The interoperability suite tests the MMDVM receivers on symbols
+generated by the radio core. MMDVM-IQ evaluates NXDN96 at a clock of
+2400 symbols/s to check the frame contents. That protocol
+test does not measure NXDN96 acquisition at its native RF clock.
 
 ```sh
 python3 tools/test_mmdvm_interop.py --tree build/monitor-cw
@@ -73,21 +73,21 @@ python3 tools/replay_mmdvm_iq.py dstar captura_dstar.npz --invert
 python3 tools/replay_mmdvm_iq.py ysf 'captura_dstar(1).npz' --invert
 ```
 
-El segundo archivo contiene YSF DN según su FICH. En las capturas de
-referencia a 435 MHz, MMDVM-IQ recuperó una cabecera D-STAR y 179 tramas
-de voz. MMDVMHost verificó el CRC del FICH en las 39 tramas YSF. El
-reproductor usa los campos `iq`, `rate` y `offset` de los archivos NPZ,
-aplica un filtro de canal, pasa por el discriminador a 24 kHz y usa las
-tablas de recepción de MMDVM-IQ. Requiere NumPy y SciPy además de las
-dependencias del conjunto MMDVM. Las capturas proceden de compilaciones
-anteriores y sirven como referencia de decodificación.
+The second file contains YSF DN according to its FICH. In the reference
+captures at 435 MHz, MMDVM-IQ recovered a D-STAR header and 179 voice
+frames. MMDVMHost verified the FICH CRC on all 39 YSF frames. The
+replayer uses the `iq`, `rate` and `offset` fields of the NPZ files,
+applies a channel filter, passes through the discriminator at 24 kHz and uses the
+MMDVM-IQ receive tables. It requires NumPy and SciPy in addition to the
+MMDVM suite dependencies. The captures come from earlier
+builds and serve as a decoding reference.
 
-Para comprobar Monitor Scan en la placa, usa un generador o un segundo
-transceptor de banco con carga y atenuación. Repite sobre una retícula
-con un canal activo y varios vacíos. Mide tiempo hasta sintonía, tiempo
-hasta decodificación y falsos positivos para varias intensidades. Durante
-pausa y escucha, comprueba que PTT y los productores automáticos de TX
-permanezcan inhibidos. Al salir compara frecuencia, modo y estado de la
-pantalla con los valores anteriores. Para Morse por envolvente, usa
-una portadora pulsada a distintas velocidades y repite con una señal
-adyacente. Estas mediciones no se han ejecutado en un DM32 físico.
+To check Monitor Scan on the board, use a signal generator or a second
+bench transceiver with a load and attenuation. Repeat over a grid
+with one active channel and several empty ones. Measure time to tune, time
+to decode and false positives at several signal strengths. During
+pause and listen, check that PTT and the automatic TX producers
+remain inhibited. On exit, compare frequency, mode and display
+state with the previous values. For envelope Morse, use
+a pulsed carrier at different speeds and repeat with an
+adjacent signal. These measurements have not been run on a physical DM32.

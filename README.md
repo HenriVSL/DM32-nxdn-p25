@@ -1,218 +1,218 @@
-# DM32-nxdn-p25 — NXDN-P25-DM32 multimodo para el Baofeng DM-32UV
+# DM32-nxdn-p25 — NXDN-P25-DM32 multimode for the Baofeng DM-32UV
 
-[![Regálame un radio en Throne](https://img.shields.io/badge/Throne-Reg%C3%A1lame%20un%20radio-ff69b4?style=for-the-badge)](https://throne.com/lyraarsgoetia) [![Apóyame en Ko-fi](https://img.shields.io/badge/Ko--fi-Ap%C3%B3yame-ff5e5b?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/lyraarsgoetia)
+[![Gift me a radio on Throne](https://img.shields.io/badge/Throne-Gift%20me%20a%20radio-ff69b4?style=for-the-badge)](https://throne.com/lyraarsgoetia) [![Support me on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20me-ff5e5b?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/lyraarsgoetia)
 
-**¿Quieres firmware para tu radio?** Regálamelo desde mi lista de deseos y lo porto: **<https://throne.com/lyraarsgoetia>** · *Want firmware for your radio? Gift it from my wishlist and I'll port it.*
+**Want firmware for your radio?** Gift it from my wishlist and I'll port it: **<https://throne.com/lyraarsgoetia>**
 
-Unete a mi grupo de telegram <https://t.me/+fGNVb8mR-eliYmMx>
+Join my Telegram group <https://t.me/+fGNVb8mR-eliYmMx>
 
-Firmware abierto para el **Baofeng DM-32UV** con **DMR, P25, NXDN48, NXDN96, M17, YSF y D-STAR**.
-El VFO recibe **FM comercial** por encima de 88 MHz y por debajo de 108 MHz. Para escuchar **105.7 MHz**,
-teclea **1 0 5 7** y pulsa **OK**. Funciona con **RX past bands** desactivado. A 108 MHz comienza la recepción AM.
-De **66 a 88 MHz** inclusive se puede recibir FM analógica con ancho de 12.5 o 25 kHz en VFO y canales guardados. Su sensibilidad requiere pruebas en el DM-32UV. Desde el 17 de noviembre de 2026 se compila sobre
-[RadioFoundry](https://github.com/RadioFoundry/RadioFoundry) actual (commit `e89121e9`), que ya trae P25 y NXDN, más
-los cambios de esta rama en [`integration/current/base.patch`](integration/current/base.patch). Deriva de
-[Open25-DM32](https://github.com/tylerwatt12/Open25-DM32) (tylerwatt12). La mantiene **lyra XE1POC**.
+Open firmware for the **Baofeng DM-32UV** with **DMR, P25, NXDN48, NXDN96, M17, YSF and D-STAR**.
+The VFO receives **broadcast FM** above 88 MHz and below 108 MHz. To listen to **105.7 MHz**,
+type **1 0 5 7** and press **OK**. It works with **RX past bands** disabled. AM reception starts at 108 MHz.
+From **66 to 88 MHz** inclusive, analog FM can be received with 12.5 or 25 kHz bandwidth in the VFO and in stored channels. Its sensitivity on the DM-32UV still needs testing. Since 17 November 2026 it builds on current
+[RadioFoundry](https://github.com/RadioFoundry/RadioFoundry) (commit `e89121e9`), which already includes P25 and NXDN, plus
+this branch's changes in [`integration/current/base.patch`](integration/current/base.patch). It derives from
+[Open25-DM32](https://github.com/tylerwatt12/Open25-DM32) (tylerwatt12). It is maintained by **lyra XE1POC**.
 
-> Firmware experimental. Úsalo bajo tu responsabilidad, solo en frecuencias en las que tengas licencia y con un respaldo de tu radio.
+> Experimental firmware. Use it at your own risk, only on frequencies you are licensed for, and with a backup of your radio.
 >
-> **Sobre AES-256:** solo para sistemas comerciales / Part 90 autorizados para cifrar. No lo uses en bandas de radioaficionado: el servicio de aficionados es en claro, aun con licencia.
+> **About AES-256:** only for commercial / Part 90 systems authorized to encrypt. Do not use it on amateur radio bands: the amateur service is in the clear, even with a license.
 
-## Modos digitales
+## Digital modes
 
-| Modo | Disponible en la compilación oficial |
+| Mode | Available in the official build |
 |---|---|
-| DMR | Tier II convencional y Tier III troncal con RX y TX |
-| P25 | Fase 1 convencional y troncal con RX y TX |
-| NXDN48 | 4 800 bit/s, canal de 6.25 kHz, convencional y troncal Type-C |
-| NXDN96 | 9 600 bit/s, canal de 12.5 kHz, convencional y troncal Type-C |
-| M17 | Voz con Codec 2, selección de CAN y destino. Experimental |
-| YSF | System Fusion V/D-1, DN y VW |
-| D-STAR | DV simplex en el VFO y en memorias. Guardado verificado en software, con pruebas de RF pendientes |
+| DMR | Conventional Tier II and trunked Tier III with RX and TX |
+| P25 | Phase 1 conventional and trunked with RX and TX |
+| NXDN48 | 4 800 bit/s, 6.25 kHz channel, conventional and Type-C trunking |
+| NXDN96 | 9 600 bit/s, 12.5 kHz channel, conventional and Type-C trunking |
+| M17 | Codec 2 voice, CAN and destination selection. Experimental |
+| YSF | System Fusion V/D-1, DN and VW |
+| D-STAR | DV simplex in the VFO and in memories. Saving verified in software, RF testing pending |
 
-## Programación con CHIRP
+## Programming with CHIRP
 
-La comunidad comparte un controlador beta para [PocketCHIRP](https://pocketchirp.com)
-y [CHIRP de escritorio](https://chirpmyradio.com).
+The community shares a beta driver for [PocketCHIRP](https://pocketchirp.com)
+and [desktop CHIRP](https://chirpmyradio.com).
 
-- **Driver más reciente (29 de noviembre de 2026):** [`pc_dm32uv_multimode.py`](https://github.com/user-attachments/files/35578823/pc_dm32uv_multimode.py), publicado por @mjwgeek en el [issue #152](https://github.com/donttellmeimcute/DM32-nxdn-p25/issues/152). La actualización de PocketCHIRP está pendiente de publicación por su autor.
-- **Versión anterior:** [driver con la corrección de nombres](https://github.com/donttellmeimcute/DM32-nxdn-p25/issues/116#issuecomment-7207860534), preparado con el firmware `8ec4a85d`.
+- **Latest driver (November 29, 2026):** [`pc_dm32uv_multimode.py`](https://github.com/user-attachments/files/35578823/pc_dm32uv_multimode.py), posted by @mjwgeek in [issue #152](https://github.com/donttellmeimcute/DM32-nxdn-p25/issues/152). The PocketCHIRP update is pending release by its author.
+- **Previous version:** [driver with the name fix](https://github.com/donttellmeimcute/DM32-nxdn-p25/issues/116#issuecomment-7207860534), prepared with firmware `8ec4a85d`.
 
-En CHIRP de escritorio, habilita el modo de desarrollador (Help → Developer Mode) y carga el archivo Python con File → Load Module. Busca el modelo **PC-DM-32UV Multimode**. El driver actualizado es una contribución externa y todavía no se ha validado en este repositorio con el firmware actual. Conserva una copia del codeplug y prueba primero la lectura, antes de escribir en la radio.
+In desktop CHIRP, enable developer mode (Help → Developer Mode) and load the Python file with File → Load Module. Look for the **PC-DM-32UV Multimode** model. The updated driver is an external contribution and has not yet been validated in this repository with the current firmware. Keep a copy of the codeplug and test reading first, before writing to the radio.
 
-## Seguimiento de satélites
+## Satellite tracking
 
-Elige el firmware **P25 + NXDN + YSF + Satellite** (`modes-p25-nxdn-ysf-satellite`). Incluye predicción de
-pasadas y ajuste Doppler en FM. Esta variante libera RAM omitiendo M17 y D-STAR. Instala los TLE con el
-[cliente de RadioFoundry](https://github.com/RadioFoundry/RadioFoundry/blob/e51c5e81cdfc8af8c03f47c6c974d6fe14153e40/docs/user/18-satellite.md)
-y abre **Herramientas → Satélite**. El cálculo usa la posición y la hora UTC del GPS o una posición fija y una
-referencia de hora válida.
+Choose the **P25 + NXDN + YSF + Satellite** firmware (`modes-p25-nxdn-ysf-satellite`). It includes pass
+prediction and Doppler correction on FM. This variant frees RAM by omitting M17 and D-STAR. Install the TLEs with the
+[RadioFoundry client](https://github.com/RadioFoundry/RadioFoundry/blob/e51c5e81cdfc8af8c03f47c6c974d6fe14153e40/docs/user/18-satellite.md)
+and open **Tools → Satellite**. The calculation uses the GPS position and UTC time, or a fixed position and a
+valid time reference.
 
-## Gráfica RSSI
+## RSSI graph
 
-Abre **Menú → Herramientas → Gráfica RSSI** para ver la intensidad en dBm de la frecuencia sintonizada,
-incluso con el squelch cerrado. **Arriba/Abajo** cambia la ventana entre 2, 5, 10, 20 y 30 segundos.
-**OK** alterna entre escala fija (−150 a −30 dBm) y automática. La escala fija conserva la referencia
-al girar una antena direccional. Los huecos indican que faltó una lectura del receptor.
+Open **Menu → Tools → RSSI Graph** to see the strength in dBm of the tuned frequency,
+even with the squelch closed. **Up/Down** changes the window between 2, 5, 10, 20 and 30 seconds.
+**OK** toggles between a fixed scale (−150 to −30 dBm) and auto scale. The fixed scale keeps the reference
+while turning a directional antenna. Gaps mean a receiver reading was missed.
 
-## Monitor Scan y Morse experimental
+## Monitor Scan and experimental Morse
 
-Monitor Scan recorre una cuadrícula VHF/UHF, usa el RSSI para decidir
-cuándo probar los decodificadores y mantiene la radio en solo recepción.
-Puedes detenerte en un resultado, escucharlo y guardar la frecuencia
-como canal RX Only. Desde el VFO, abre el menú rápido y pulsa **#** para
-abrir **Señales → Escaneo cercano**. Selecciona **Digital** para buscar DMR,
-NXDN, YSF y los demás modos digitales habilitados en la compilación.
+Monitor Scan steps through a VHF/UHF grid, uses RSSI to decide
+when to try the decoders, and keeps the radio receive-only.
+You can stop on a result, listen to it, and save the frequency
+as an RX Only channel. From the VFO, open the quick menu and press **#** to
+open **Signals → Nearby scan**. Select **Digital** to search for DMR,
+NXDN, YSF and the other digital modes enabled in the build.
 
-La herramienta Morse decodifica pulsos de la envolvente RF y permite
-practicar en el altavoz con texto, CQ, el indicativo y 73. En **Custom
-Modes** del flasher puedes habilitar Monitor Scan, Morse o ambos con los
-modos digitales de Full, Multimode o DMR + FM. Los tres perfiles estándar
-arrancan con ambas opciones apagadas. Las pruebas en placa siguen pendientes.
-Consulta [configuración, validación y límites de RF](docs/monitor-scan-cw.md).
+The Morse tool decodes pulses from the RF envelope and lets you
+practice on the speaker with text, CQ, the callsign and 73. In the flasher's **Custom
+Modes** you can enable Monitor Scan, Morse or both together with the
+digital modes of Full, Multimode or DMR + FM. The three standard profiles
+start with both options off. On-board testing is still pending.
+See [configuration, validation and RF limits](docs/monitor-scan-cw.md).
 
-## Estado (24 de noviembre de 2026)
+## Status (24 November 2026)
 
-La release instalable más reciente está en [Releases](../../releases); el flasher sincroniza la imagen publicada por CI. Las pruebas host no sustituyen una medición acústica o de RF.
+The most recent installable release is in [Releases](../../releases); the flasher syncs the image published by CI. Host tests are no substitute for an acoustic or RF measurement.
 
-| Función | Estado |
+| Feature | Status |
 |---|---|
-| Base | RadioFoundry `e89121e9`, instalada y arrancando en la radio del autor, más `integration/current/base.patch`. Trae la desviación de TX de P25/NXDN medida en el HR_C7000 (RadioFoundry #644) |
-| Selectores digitales rápidos | En **Menú rápido**, **Code** edita NAC/RAN/DG-ID; **TG** introduce el grupo de P25/NXDN y **Dest** edita el destino YSF. Son cambios temporales hasta guardar el canal |
-| Escaneo de zona | **Herramientas › Zone Scan Speed** ajusta la espera en canales sin actividad hasta 25 ms; el tiempo de adquisición de una señal digital y el hang de una llamada no se acortan |
-| Nivel de voz P25/VW | Entrada PCM del codificador IMBE calibrada a ×4 (12 dB) con saturación, no overflow; prueba host de ganancia y límites. Pendiente comparación acústica en el aire |
-| Dual watch | La tercera fila DMR elige una representación que conserve el color code completo junto al indicador PTT; port de RadioFoundry #856 y su follow-up, con `uiSim --layout` en 0 problemas |
-| DMon en dual watch NXDN | Cada canal conserva su propio monitor digital al alternar; press y release de Monitor actúan sobre el slot seleccionado aunque el dwell cambie al otro, y cambiar de canal/VFO limpia el latch. Regresión host con dos NXDN96, 500 alternancias y salto B→A entre press/release. El ruido de [#65](../../issues/65) sigue pendiente de prueba acústica en radio |
-| YSF | V/D-1, DN y VW, DG-ID, destino Group/CQ y metadatos de callsign. RX selecciona AMBE o IMBE según el `DT` recibido, aunque TX esté configurado en otro modo, y restaura el path de TX al terminar; regresión host cruzada con frames PCM y PTT. Falta confirmación con Pi-Star/radio en [#64](../../issues/64) |
-| ARC4 DMR | Motorola Enhanced Privacy (ALG `0x21`, clave de 5 bytes) en TX/RX y late entry. Pruebas host y [reporte de interoperabilidad de un usuario](../../issues/28#issuecomment-7068964195) |
-| NXDN96 en el aire | DSD+ sincroniza y decodifica llamadas NXDN96 de este firmware (18 nov, 13:45: TG 91, RID 321, RAN 22, tramas de voz fluyendo) |
-| NXDN48/NXDN96 troncal (Type-C) | **Nuevo** (`nxdn-trunking.patch`). Un canal NXDN con *Troncal* (o el VFO NXDN) acampa en el canal de control (su frecuencia de RX), decodifica el CAC y sigue las asignaciones `VCALL_ASSGN` de su grupo, las llamadas a todos y las de su ID de unidad (o todos los grupos). **Con TX**: se registra (`REG_REQ`) y con PTT pide canal de voz (`VCALL_REQ`, Long CAC por la frecuencia de TX del canal); al asignarse transmite en RTCH en la frecuencia de entrada del canal de voz. Frecuencias por DFA (`SITE_INFO`, OFN/IFN) o por un plan lineal base + número × separación. **Radio**: fila *Troncal* (Off/Grupo/Todos los grupos) en el editor de canal y mosaico 9 *Tronc* en el menú rápido del VFO NXDN (`?` sin registro, `*` en canal de voz). **CPS web**: Troncal, Todos los grupos, base y separación del plan. Pruebas host (CAC y Long CAC, registro, petición, cola, rechazo, concesión, flujos de UI). Codificación del CAC idéntica a DSD-FME; Long CAC y mensajes según SDRTrunk. **Sin probar contra un sitio NEXEDGE/Type-C real**: úsalo solo en un sistema autorizado. Detalles en `docs/spec/nxdn-trunking.md` del parche |
-| NXDN TX | El monitor de servicio de KN4SWB midió FSK error 19,3 % y desviación de símbolo 993 Hz (nominal 1050 Hz) en 441,1125 MHz. **All-call portado:** un canal sin talkgroup ya transmite destino all-call (`e6c105f`, `fix_dst()` en el engine NXDN, con test host). **40 Hz no portable:** el fix candidato (`d30230a`, `.flat_tx_hpf_hz = 40` en el tap de audio plano de la serie vieja) no tiene equivalente en este build — el TX NXDN va por el engine 4FSK nativo del HR_C7000 y la TX RAM lleva símbolos, no audio, así que no hay high-pass que pre-compensar (`3e83541`, documentado en `docs/spec/nxdn.md`). No se toca el gain ni la desviación. Re-medición de KN4SWB pendiente |
-| Modo por canal | Fila **Modo** en cada canal con FM, AM, DMR, P25, NXDN 4800, NXDN 9600, YSF, M17 y D-STAR. |
-| AM | Tipo de canal AM propio, solo RX, en cualquier frecuencia que sintonice el receptor (p. ej. banda aérea) |
-| Recepción ampliada | Activada por defecto. Solo RX fuera de las bandas de TX |
-| Monitor digital (DMon) | En P25 y NXDN: oye llamadas de cualquier grupo, NAC o RAN del canal. El popup sigue el estado publicado por radio; `uiFlowTest` ejercita el orden real radio→UI |
-| AES-256 DMR | Formato Motorola (FID `0x10`, ALG `0x25`, ID de clave 1–255). Compatible en ambos sentidos con la DM‑32UV de fábrica en llamadas de grupo, en simplex y por repetidor, según las [pruebas en el aire de `01da5d26`](https://github.com/donttellmeimcute/DM32-nxdn-p25/issues/40#issuecomment-7021512953) |
-| AES-256 P25 | Formato TIA-102.AAAD-A (ALGID `0x84`, KID de 16 bits). El keystream coincide con el de OP25 para una clave y un MI de referencia. **Sin probar contra un Motorola u otra marca** |
-| AES-256 NXDN | Formato del estándar NXDN TS 1-D (cipher 3, KID 0-63, VCALL_IV). Coincide bit a bit con los 32 vectores de prueba del estándar. Entrada tardía: descifra desde la sesión siguiente (hasta 1,3 s). **Sin probar contra Icom o Kenwood** |
-| DMR Tier III | Estación móvil, activada por defecto (`CONFIG_DMR_TRUNK`, `CONFIG_DMR_TRUNK_TX`): canal de control, registro, llamadas de grupo y privadas, datos cortos (RadioFoundry). Sin probar en un sistema real |
-| P25 troncal | Fase 1, activado por defecto (`CONFIG_P25_TRUNK`): canal de control, seguimiento de llamadas y **TX troncal** (registro, afiliación, petición de canal de voz con PTT) cuando el canal permite TX, tiene ID de unidad y TG y el sistema no es *solo escucha* (RadioFoundry). Sin probar en un sistema real |
-| Tonos de permiso estilo Motorola | DMR: el chirp de MOTOTRBO (cuatro notas rápidas). P25 y NXDN: el permiso de ASTRO 25 (tres bips de 910 Hz) antes de transmitir. Se apagan en Ajustes › Sonido › Tono de permiso. El primer PTT DMR tras NXDN, FM o P25 ya no sale sin voz: la voz retoma en su primer bloque la ruta del altavoz que el tono de permiso dejaba encendida (el fix 0043 se había perdido al cambiar de base; `3f1c173`, cubierto por `ambeVoiceTest` en host). **Pendiente confirmación en el aire** de ese primer PTT |
-| APRS, GPS, hotspot | KISS TNC usa el cable de programación a 115200 baudios con **Herramientas → APRS → KISS por USB** (en inglés, **KISS on USB**). Para recibir AX.25, sintoniza en FM la frecuencia APRS configurada. El TX AFSK separa el micrófono analógico de los tonos y RX libera el audio antes de salir del canal APRS. Validado en software. Falta la prueba física de esta compilación. |
+| Base | RadioFoundry `e89121e9`, installed and booting on the author's radio, plus `integration/current/base.patch`. Includes the P25/NXDN TX deviation measured on the HR_C7000 (RadioFoundry #644) |
+| Quick digital selectors | In the **Quick menu**, **Code** edits NAC/RAN/DG-ID; **TG** enters the P25/NXDN talkgroup and **Dest** edits the YSF destination. These are temporary changes until the channel is saved |
+| Zone scan | **Tools › Zone Scan Speed** sets the dwell on inactive channels down to 25 ms; the acquisition time of a digital signal and the hang time of a call are not shortened |
+| P25/VW voice level | PCM input to the IMBE encoder calibrated to ×4 (12 dB) with saturation, not overflow; host test for gain and limits. Over-the-air acoustic comparison pending |
+| Dual watch | The third DMR row picks a representation that keeps the full color code next to the PTT indicator; port of RadioFoundry #856 and its follow-up, with `uiSim --layout` at 0 problems |
+| DMon in NXDN dual watch | Each channel keeps its own digital monitor when alternating; Monitor press and release act on the selected slot even if the dwell switches to the other one, and changing channel/VFO clears the latch. Host regression with two NXDN96 channels, 500 alternations and a B→A jump between press/release. The noise in [#65](../../issues/65) is still pending an acoustic test on the radio |
+| YSF | V/D-1, DN and VW, DG-ID, Group/CQ destination and callsign metadata. RX selects AMBE or IMBE according to the received `DT`, even if TX is configured for the other mode, and restores the TX path when done; cross host regression with PCM frames and PTT. Confirmation with Pi-Star/radio still missing in [#64](../../issues/64) |
+| DMR ARC4 | Motorola Enhanced Privacy (ALG `0x21`, 5-byte key) on TX/RX and late entry. Host tests and [a user's interoperability report](../../issues/28#issuecomment-7068964195) |
+| NXDN96 over the air | DSD+ syncs and decodes NXDN96 calls from this firmware (18 Nov, 13:45: TG 91, RID 321, RAN 22, voice frames flowing) |
+| NXDN48/NXDN96 trunking (Type-C) | **New** (`nxdn-trunking.patch`). An NXDN channel with *Trunking* (or the NXDN VFO) camps on the control channel (its RX frequency), decodes the CAC and follows `VCALL_ASSGN` assignments for its group, all-calls and those for its unit ID (or all groups). **With TX**: it registers (`REG_REQ`) and on PTT requests a voice channel (`VCALL_REQ`, Long CAC on the channel's TX frequency); once assigned it transmits on RTCH on the voice channel's input frequency. Frequencies via DFA (`SITE_INFO`, OFN/IFN) or via a linear plan base + number × spacing. **Radio**: *Trunking* row (Off/Group/All groups) in the channel editor and tile 9 *Trunk* in the NXDN VFO quick menu (`?` not registered, `*` on a voice channel). **Web CPS**: Trunking, All groups, plan base and spacing. Host tests (CAC and Long CAC, registration, request, queue, reject, grant, UI flows). CAC encoding identical to DSD-FME; Long CAC and messages per SDRTrunk. **Not tested against a real NEXEDGE/Type-C site**: use it only on an authorized system. Details in the patch's `docs/spec/nxdn-trunking.md` |
+| NXDN TX | KN4SWB's service monitor measured 19.3 % FSK error and 993 Hz symbol deviation (nominal 1050 Hz) at 441.1125 MHz. **All-call ported:** a channel without a talkgroup now transmits an all-call destination (`e6c105f`, `fix_dst()` in the NXDN engine, with a host test). **40 Hz not portable:** the candidate fix (`d30230a`, `.flat_tx_hpf_hz = 40` on the flat audio tap of the old series) has no equivalent in this build — NXDN TX goes through the HR_C7000's native 4FSK engine and the TX RAM carries symbols, not audio, so there is no high-pass to pre-compensate (`3e83541`, documented in `docs/spec/nxdn.md`). Gain and deviation are left untouched. KN4SWB re-measurement pending |
+| Per-channel mode | **Mode** row on each channel with FM, AM, DMR, P25, NXDN 4800, NXDN 9600, YSF, M17 and D-STAR. |
+| AM | Dedicated AM channel type, RX only, on any frequency the receiver tunes (e.g. airband) |
+| Extended receive | Enabled by default. RX only outside the TX bands |
+| Digital monitor (DMon) | On P25 and NXDN: hears calls from any talkgroup, NAC or RAN on the channel. The popup follows the state published by the radio; `uiFlowTest` exercises the real radio→UI ordering |
+| DMR AES-256 | Motorola format (FID `0x10`, ALG `0x25`, key ID 1–255). Compatible in both directions with the stock DM‑32UV on group calls, simplex and through a repeater, according to the [over-the-air tests of `01da5d26`](https://github.com/donttellmeimcute/DM32-nxdn-p25/issues/40#issuecomment-7021512953) |
+| P25 AES-256 | TIA-102.AAAD-A format (ALGID `0x84`, 16-bit KID). The keystream matches OP25's for a reference key and MI. **Not tested against Motorola or other brands** |
+| NXDN AES-256 | NXDN TS 1-D standard format (cipher 3, KID 0-63, VCALL_IV). Matches the standard's 32 test vectors bit for bit. Late entry: decrypts from the next session (up to 1.3 s). **Not tested against Icom or Kenwood** |
+| DMR Tier III | Mobile station, enabled by default (`CONFIG_DMR_TRUNK`, `CONFIG_DMR_TRUNK_TX`): control channel, registration, group and private calls, short data (RadioFoundry). Not tested on a real system |
+| P25 trunking | Phase 1, enabled by default (`CONFIG_P25_TRUNK`): control channel, call following and **trunked TX** (registration, affiliation, voice channel request on PTT) when the channel allows TX, has a unit ID and TG, and the system is not *listen only* (RadioFoundry). Not tested on a real system |
+| Motorola-style talk permit tones | DMR: the MOTOTRBO chirp (four quick notes). P25 and NXDN: the ASTRO 25 talk permit (three 910 Hz beeps) before transmitting. Turn them off in Settings › Sound › Talk permit tone. The first DMR PTT after NXDN, FM or P25 no longer goes out without voice: on its first block the voice takes back the speaker route the talk permit tone had left on (fix 0043 had been lost when changing base; `3f1c173`, covered by `ambeVoiceTest` on host). **Over-the-air confirmation pending** for that first PTT |
+| APRS, GPS, hotspot | The KISS TNC uses the programming cable at 115200 baud with **Tools → APRS → KISS on USB**. To receive AX.25, tune the configured APRS frequency in FM. AFSK TX separates the analog microphone from the tones, and RX releases the audio before leaving the APRS channel. Validated in software. Physical testing of this build still missing. |
 
-## Cambio de base: qué se pierde y qué hacer
+## Base change: what is lost and what to do
 
-La versión anterior (`ce281744`) era una serie de parches sobre un RadioFoundry más viejo. Esta la reemplaza. Se
-pierde, por ahora:
+The previous version (`ce281744`) was a patch series on top of an older RadioFoundry. This one replaces it. For now,
+the following is lost:
 
-| Antes | Ahora |
+| Before | Now |
 |---|---|
-| Cuatro claves AES en EEPROM (`0x7C00`) y la clave por canal en el byte `0x32` | Las claves van en el llavero del codeplug (CPS web, pestaña Radio). **Vuelve a cargar tus claves** después de actualizar y revisa los canales que tenían AES |
-| P25 fase 2 (TDMA) | No está. (El TX troncal P25 volvió con la base actual: ver la tabla de estado) |
-| AES-256 en DMR por canal (byte `0x32`) | Selección por canal en el editor y en la radio. **Predeterminado de la radio** usa el ajuste general de privacidad |
-| Tema «Rosa», mensajes DMR de texto libre | El tema Rosa volvió como capa Kawaii (`CONFIG_UI_KAWAII`, `7c972f0`): tema rosa claro en toda la UI y foto de arranque. Los mensajes DMR de texto libre de la serie vieja siguen fuera; lo que trae esta base es DMR SMS/TMS de RadioFoundry |
+| Four AES keys in EEPROM (`0x7C00`) and the per-channel key in byte `0x32` | Keys go in the codeplug keyring (web CPS, Radio tab). **Reload your keys** after updating and check the channels that had AES |
+| P25 Phase 2 (TDMA) | Not available. (P25 trunked TX came back with the current base: see the status table) |
+| Per-channel DMR AES-256 (byte `0x32`) | Per-channel selection in the editor and on the radio. **Radio default** uses the general privacy setting |
+| «Rosa» (pink) theme, free-text DMR messages | The Rosa theme is back as the Kawaii layer (`CONFIG_UI_KAWAII`, `7c972f0`): light pink theme across the whole UI and a boot picture. The old series' free-text DMR messages are still out; what this base brings is RadioFoundry's DMR SMS/TMS |
 
-En la radio del autor, actualizar desde la versión anterior conservó canales y calibración. Haz siempre el respaldo
-que ofrece el flasher. La serie de parches anterior queda en `integration/radiofoundry/` y `docs/` como historia; ya no se compila.
+On the author's radio, updating from the previous version kept channels and calibration. Always make the backup
+the flasher offers. The previous patch series remains in `integration/radiofoundry/` and `docs/` as history; it is no longer built.
 
-## Hotspots, repetidores y otras radios
+## Hotspots, repeaters and other radios
 
-El NAC/RAN de **TX** debe coincidir con el del otro equipo; Pi-Star usa NAC 293 y RAN 1. NXDN 4800 es el «VN» de Icom
-(6,25 kHz). Si el hotspot necesita un offset de cientos de Hz, corrige la radio en **Ajustes › Avanzado › Ajuste frec**.
+The **TX** NAC/RAN must match the other equipment's; Pi-Star uses NAC 293 and RAN 1. NXDN 4800 is Icom's «VN»
+(6.25 kHz). If the hotspot needs an offset of hundreds of Hz, correct the radio in **Settings › Advanced › Freq adjust**.
 
-Para cambiar el grupo sin editar el codeplug, abre **Menú rápido › TG** en el canal P25 o NXDN e introduce el ID con el teclado o las flechas; en YSF, **Menú rápido › Dest** edita el callsign de destino. **Menú rápido › Code** cambia NAC, RAN o DG-ID según el modo. Estos valores son temporales; usa **Guardar canal** si quieres conservarlos.
+To change the talkgroup without editing the codeplug, open **Quick menu › TG** on the P25 or NXDN channel and enter the ID with the keypad or the arrows; on YSF, **Quick menu › Dest** edits the destination callsign. **Quick menu › Code** changes NAC, RAN or DG-ID depending on the mode. These values are temporary; use **Save channel** if you want to keep them.
 
-### DMR AES-256 con el firmware de fábrica
+### DMR AES-256 with the stock firmware
 
-1. En el CPS de Baofeng, abre **Digital Encrypt Systems** y consulta la clave **AES256** de 32 bytes y su número en la columna **Encryption ID**. Usa el valor completo de 64 caracteres hexadecimales del editor de la clave. La cuadrícula puede ocultar los primeros ocho.
-2. En el CPS web, abre **Radio → Claves AES-256**, registra el mismo valor para **DMR** con ese **ID de clave** y selecciónalo en cada canal que lo use. Por ejemplo, una clave en la fila **No. 1** con **Encryption ID 4** debe quedar como **ID 4**.
-3. Guarda el codeplug y comprueba una llamada en cada sentido con el mismo grupo, CC y ranura. Para este procedimiento ambos radios deben usar AES-256. Para AES-128, selecciona el tipo **DMR AES-128** y una clave de 32 dígitos hexadecimales en ambos radios ([#47](../../issues/47)). **ARC4** usa una clave DMR Motorola de 5 bytes ([#28](../../issues/28)).
+1. In the Baofeng CPS, open **Digital Encrypt Systems** and look up the 32-byte **AES256** key and its number in the **Encryption ID** column. Use the full 64-hex-character value from the key editor. The grid may hide the first eight.
+2. In the web CPS, open **Radio → AES-256 keys**, enter the same value for **DMR** with that **key ID** and select it on each channel that uses it. For example, a key in row **No. 1** with **Encryption ID 4** must end up as **ID 4**.
+3. Save the codeplug and check a call in each direction with the same talkgroup, CC and timeslot. For this procedure both radios must use AES-256. For AES-128, select the **DMR AES-128** type and a 32-hex-digit key on both radios ([#47](../../issues/47)). **ARC4** uses a 5-byte Motorola DMR key ([#28](../../issues/28)).
 
-El importador de respaldos de fábrica requiere volver a cargar y asignar las claves manualmente. La ubicación de **Encryption ID** en el archivo `.data` sigue por confirmar. [Reporte de interoperabilidad y formato del respaldo](../../issues/42)
+The stock backup importer requires reloading and assigning the keys manually. The location of the **Encryption ID** in the `.data` file is still to be confirmed. [Interoperability report and backup format](../../issues/42)
 
-En DMR, AES protege la voz. Los SMS/TMS y los datos LRRP se transmiten en claro. Los identificadores de origen y destino, incluido el grupo de conversación, y la posición enviada como GPS Info siguen visibles en la señalización. [Seguimiento del cifrado de datos](../../issues/70).
+On DMR, AES protects the voice. SMS/TMS and LRRP data are transmitted in the clear. Source and destination identifiers, including the talkgroup, and the position sent as GPS Info remain visible in the signaling. [Data encryption tracking](../../issues/70).
 
-## Instalar
+## Install
 
-**Seleccionar una clave AES-256 por canal.** Carga las claves en **Radio → Claves AES-256** del
-CPS web. Abre un canal DMR, P25 o NXDN convencional y selecciona el ID en su campo AES-256.
-También puedes elegirlo con las flechas en **Canales → Editar canal → Clave AES-256** en la DM32
-y mantener **OK** para guardar. Cada modo muestra los IDs de su llave. DMR permite **Predeterminado
-de la radio**, que usa la configuración general de privacidad. P25 y NXDN permiten **Desactivado**.
+**Selecting an AES-256 key per channel.** Load the keys in **Radio → AES-256 keys** in the
+web CPS. Open a conventional DMR, P25 or NXDN channel and select the ID in its AES-256 field.
+You can also pick it with the arrows in **Channels → Edit channel → AES-256 key** on the DM32
+and hold **OK** to save. Each mode shows the IDs from its keyring. DMR allows **Radio
+default**, which uses the general privacy setting. P25 and NXDN allow **Off**.
 
-1. Usa el **web flasher**: <https://donttellmeimcute.github.io/dm32-web-cps-flasher/> (Chrome o Edge de escritorio, Web Serial), o descarga la imagen `.bin` sin códec de la última [release](../../releases). El flasher recibe la versión publicada por CI; si todavía muestra la anterior, espera a su sincronización o baja el `.bin` directamente de GitHub.
-2. Pon la radio en modo actualización: apagada, mantén **PTT + SK1** al encenderla (LED verde).
-3. El flasher hace un respaldo, toma el códec AMBE de tu propia radio (o del archivo de firmware de fábrica que elijas) y lo instala junto al firmware.
+1. Use the **web flasher**: <https://donttellmeimcute.github.io/dm32-web-cps-flasher/> (desktop Chrome or Edge, Web Serial), or download the codec-free `.bin` image from the latest [release](../../releases). The flasher receives the version published by CI; if it still shows the previous one, wait for it to sync or download the `.bin` directly from GitHub.
+2. Put the radio in update mode: with it off, hold **PTT + SK1** while turning it on (green LED).
+3. The flasher makes a backup, takes the AMBE codec from your own radio (or from the stock firmware file you choose) and installs it together with the firmware.
 
-**Sobre el AMBE:** el códec AMBE+2 (voz DMR y NXDN) es de DVSI y Baofeng. **No se distribuye aquí**: ni la release ni el repositorio lo contienen. Solo pasa entre tu radio, tus archivos y tu navegador. Sin él funcionan FM, AM y P25 (IMBE libre); DMR y NXDN necesitan el códec de tu radio.
+**About AMBE:** the AMBE+2 codec (DMR and NXDN voice) belongs to DVSI and Baofeng. **It is not distributed here**: neither the release nor the repository contains it. It only passes between your radio, your files and your browser. Without it, FM, AM and P25 (free IMBE) work; DMR and NXDN need your radio's codec.
 
-Si necesitas el archivo original, Baofeng ofrece el [firmware oficial DM-32UV v1.01.048 (ZIP)](https://baofeng.s3.amazonaws.com/Baofeng_DM-32UV_Firmware_v1.01.048.zip), enlazado desde su [página de descargas](https://www.baofengradio.com/pages/download). El flasher reconoce ese ZIP en el selector de firmware original. No hay una descarga independiente de AMBE alojada en este proyecto. La [licencia pública de DVSI, sección 2.3](https://www.dvsinc.com/papers/DVSI%20End%20User%20Product%20Liceanse%20Agreement.pdf), exige consentimiento escrito para distribuir su software a terceros; no contamos con ese permiso.
+If you need the original file, Baofeng offers the [official DM-32UV v1.01.048 firmware (ZIP)](https://baofeng.s3.amazonaws.com/Baofeng_DM-32UV_Firmware_v1.01.048.zip), linked from its [downloads page](https://www.baofengradio.com/pages/download). The flasher recognizes that ZIP in the original firmware selector. There is no standalone AMBE download hosted by this project. [DVSI's public license, section 2.3](https://www.dvsinc.com/papers/DVSI%20End%20User%20Product%20Liceanse%20Agreement.pdf), requires written consent to distribute its software to third parties; we do not have that permission.
 
-## D-STAR DV experimental
+## Experimental D-STAR DV
 
-Selecciona **D-STAR** en **Canales → Editar canal → Modo** y mantén **OK** para guardar.
-En el VFO se puede elegir en **Menú rápido → Modo**. En el [CPS web](https://donttellmeimcute.github.io/dm32-web-cps-flasher/codeplug/),
-abre un canal, elige **D-STAR** en **Modo** y escribe el codeplug. Para NXDN, la opción **Velocidad** del editor permite
-elegir 4800 o 9600 bit/s.
+Select **D-STAR** in **Channels → Edit channel → Mode** and hold **OK** to save.
+In the VFO it can be chosen in **Quick menu → Mode**. In the [web CPS](https://donttellmeimcute.github.io/dm32-web-cps-flasher/codeplug/),
+open a channel, choose **D-STAR** in **Mode** and write the codeplug. For NXDN, the editor's **Speed** option lets you
+choose 4800 or 9600 bit/s.
 
-Configura tu indicativo en **Ajustes → Mi radio → Nombre de radio**. Para un hotspot externo,
-configura `RPT1` y `RPT2` en el canal D-STAR del CPS. Si es simplex, pon la misma frecuencia en RX y TX.
-Consulta [cómo configurar D-STAR y probar el eco](docs/dstar-experimental.md#external-hotspot).
+Set your callsign in **Settings → My radio → Radio name**. For an external hotspot,
+set `RPT1` and `RPT2` on the D-STAR channel in the CPS. For simplex, put the same frequency on RX and TX.
+See [how to set up D-STAR and test echo](docs/dstar-experimental.md#external-hotspot).
 
-## Compilar
+## Build
 
-Linux (o WSL) con el toolchain C-SKY (`tools/bootstrap_toolchain.sh` y `tools/bootstrap_newlib.sh`, ver [docs/build.md](docs/build.md)):
+Linux (or WSL) with the C-SKY toolchain (`tools/bootstrap_toolchain.sh` and `tools/bootstrap_newlib.sh`, see [docs/build.md](docs/build.md)):
 
 ```sh
 python3 tools/build_current.py      # build/current: RadioFoundry e89121e9 + integration/current/*.patch
 make -C build/current/tests/host voiceCipherTest nxdnEngineTestAes p25EngineTestAes
 ```
 
-La imagen queda en `build/current/build/dm32/rfoundry_dm32.bin`. Detalle del cifrado: `docs/spec/air-encryption.md` dentro del árbol `build/current`.
+The image ends up in `build/current/build/dm32/rfoundry_dm32.bin`. Encryption details: `docs/spec/air-encryption.md` inside the `build/current` tree.
 
-El flasher ofrece **Completa**, **Multimodo** (FM, DMR, P25, NXDN y YSF) y **DMR + FM**. Las tres conservan APRS.
-Para compilar una de ellas, usa `--variant full`, `--variant multimode` o `--variant dmr-fm`. Las variantes reducidas
-quedan en `build/current/build/dm32-<variante>/rfoundry_dm32.bin`.
+The flasher offers **Full**, **Multimode** (FM, DMR, P25, NXDN and YSF) and **DMR + FM**. All three keep APRS.
+To build one of them, use `--variant full`, `--variant multimode` or `--variant dmr-fm`. The reduced variants
+end up in `build/current/build/dm32-<variant>/rfoundry_dm32.bin`.
 
-Para una combinación propia, repite `--without` con los módulos que quieras omitir. Por ejemplo,
-`python3 tools/build_current.py --without m17 --without dstar`. Los módulos disponibles aparecen con `--help`.
-Si omites P25, también se omite D-STAR. Si omites P25, NXDN y YSF, también se omite M17.
-MDC-1200 usa el modulador AFSK de APRS y se omite cuando desactivas APRS.
-Instala la imagen con **Usar mi propia compilación del firmware** en el flasher.
+For a custom combination, repeat `--without` with the modules you want to leave out. For example,
+`python3 tools/build_current.py --without m17 --without dstar`. The available modules are listed with `--help`.
+If you leave out P25, D-STAR is also left out. If you leave out P25, NXDN and YSF, M17 is also left out.
+MDC-1200 uses the APRS AFSK modulator and is left out when you disable APRS.
+Install the image with **Use my own firmware build** in the flasher.
 
-La compilación predeterminada del DM-32UV desactiva el servidor de estado HTTP y el repetidor DMR SFR para recuperar RAM.
+The default DM-32UV build disables the HTTP status server and the DMR SFR repeater to recover RAM.
 
-Las versiones que ofrece el flasher incluyen TX de banco de 220 a 230 MHz mediante PTT manual en FM estrecha.
-El firmware limita la excitación y comprueba el enganche del PLL. Usa una carga ficticia de 50 Ω para medir la
-salida RF. La opción local `--bench-tx-1p25m` genera una imagen con nombre de banco en
+The versions offered by the flasher include 220 to 230 MHz bench TX via manual PTT in narrow FM.
+The firmware limits the drive and checks PLL lock. Use a 50 Ω dummy load to measure the
+RF output. The local option `--bench-tx-1p25m` generates an image with a bench name in
 `build/current/build/dm32-bench-1p25m/rfoundry_dm32.bin`.
-El PA está fuera de su rango calibrado de fábrica en esta banda. En México, el CNAF atribuye 220 a 225 MHz
-al servicio de aficionados y, desde 225 MHz, al fijo y móvil. [Cuadro Nacional de Atribución de Frecuencias](https://www.ift.org.mx/sites/default/files/c-erro-06-cnaf_06-22_version_accesible.pdf)
+The PA is outside its factory-calibrated range on this band. In Mexico, the CNAF allocates 220 to 225 MHz
+to the amateur service and, from 225 MHz, to fixed and mobile. [Cuadro Nacional de Atribución de Frecuencias](https://www.ift.org.mx/sites/default/files/c-erro-06-cnaf_06-22_version_accesible.pdf)
 
-Si usas `--tree`, elige un directorio dedicado y vacío la primera vez. Al volver a compilar en ese directorio,
-la herramienta restablece el commit base y elimina los archivos sin seguimiento fuera de `build/`.
+If you use `--tree`, choose a dedicated, empty directory the first time. When rebuilding in that directory,
+the tool resets the base commit and removes untracked files outside `build/`.
 
-**Compilación y release automáticas:** cada commit a `main` pasa las pruebas host y publica las variantes sin
-códec, sus manifiestos y `SHA256SUMS` en la misma release. Después solicita la sincronización del flasher si
-`FLASHER_TOKEN` está configurado. El workflow usa código fuente y la toolchain C-SKY.
+**Automatic build and release:** every commit to `main` runs the host tests and publishes the codec-free
+variants, their manifests and `SHA256SUMS` in the same release. It then requests a flasher sync if
+`FLASHER_TOKEN` is configured. The workflow uses source code and the C-SKY toolchain.
 
-## Apoya el proyecto
+## Support the project
 
-¿Quieres soporte para otro radio? Si me regalas uno desde mi lista de deseos, puedo hacer firmware para él:
+Want support for another radio? If you gift me one from my wishlist, I can make firmware for it:
 **<https://throne.com/lyraarsgoetia>**
 
-También puedes apoyar el desarrollo del firmware y del flasher en Ko-fi: **<https://ko-fi.com/lyraarsgoetia>**
+You can also support development of the firmware and the flasher on Ko-fi: **<https://ko-fi.com/lyraarsgoetia>**
 
-Apoyar en Ko-fi o regalar un radio es apoyar mi tiempo de desarrollo. El firmware es gratuito y libre (GPL-3.0-or-later): apoyar no compra el firmware, ni acceso anticipado, ni el códec AMBE. El AMBE no se distribuye aquí y sigue saliendo de tu propia radio.
+Supporting on Ko-fi or gifting a radio supports my development time. The firmware is free and open (GPL-3.0-or-later): supporting does not buy the firmware, early access, or the AMBE codec. AMBE is not distributed here and still comes from your own radio.
 
-## Créditos y licencia
+## Credits and license
 
-- **Open25-DM32** original: tylerwatt12 (KD8ZMM). Puedes apoyar su trabajo en [GitHub Sponsors](https://github.com/sponsors/tylerwatt12?metadata_project=open25-dm32) o [Ko-fi](https://ko-fi.com/kd8zmm).
-- **RadioFoundry**: The RadioFoundry Authors (MIT; avisos conservados en el parche).
-- Fila de modo con AM, recepción ampliada, DMon en P25/NXDN, AES-256 en DMR/P25/NXDN, tonos de permiso estilo Motorola y la
-  serie anterior: **lyra XE1POC**.
+- Original **Open25-DM32**: tylerwatt12 (KD8ZMM). You can support his work on [GitHub Sponsors](https://github.com/sponsors/tylerwatt12?metadata_project=open25-dm32) or [Ko-fi](https://ko-fi.com/kd8zmm).
+- **RadioFoundry**: The RadioFoundry Authors (MIT; notices kept in the patch).
+- Mode row with AM, extended receive, DMon on P25/NXDN, AES-256 on DMR/P25/NXDN, Motorola-style talk permit tones and the
+  previous series: **lyra XE1POC**.
 
-El proyecto se distribuye bajo [GPL-3.0-or-later](LICENSE) salvo que un archivo indique otra cosa (el código de RadioFoundry es MIT). Procedencia de cada fuente: [docs/licenses.md](docs/licenses.md).
+The project is distributed under [GPL-3.0-or-later](LICENSE) unless a file states otherwise (RadioFoundry code is MIT). Provenance of each source: [docs/licenses.md](docs/licenses.md).
 
 ---
 
@@ -242,9 +242,9 @@ out. Tested on a DM-32UV against Motorola and Kenwood radios.
 <https://throne.com/lyraarsgoetia> · Support development on Ko-fi: <https://ko-fi.com/lyraarsgoetia>
 Donations support development time. The firmware is free (GPL-3.0-or-later): supporting does not buy the firmware, early access, or the AMBE codec, which is not distributed here and still comes from your own radio.
 
-### PIN opcionales en la DM-32UV
+### Optional PINs on the DM-32UV
 
-En **Ajustes → Mi radio** puedes activar cada protección por separado. Ambas vienen desactivadas.
+In **Settings → My radio** you can enable each protection separately. Both are off by default.
 
-- **PIN de encendido.** Elige cuatro dígitos. La radio los pide antes de iniciar su funcionamiento normal. Si ya usabas un PIN de seis dígitos, sigue funcionando después de actualizar. Al cambiarlo, el nuevo será de cuatro dígitos.
-- **PIN de lectura CPS.** Elige seis dígitos. Cuando pulses **Leer de la radio** en el editor web compatible, introdúcelos en la computadora. Para cambiar o quitar este PIN se pide el actual en la radio. Para escribir o usar un CPS antiguo con la protección activa, desbloquea la programación desde la radio.
+- **Power-on PIN.** Choose four digits. The radio asks for them before starting normal operation. If you were already using a six-digit PIN, it keeps working after updating. When you change it, the new one will be four digits.
+- **CPS read PIN.** Choose six digits. When you press **Read from radio** in the compatible web editor, enter them on the computer. Changing or removing this PIN asks for the current one on the radio. To write, or to use an older CPS with the protection active, unlock programming from the radio.

@@ -223,11 +223,11 @@ jobs:
             git log -1 --format='%B' "$GITHUB_SHA"
             echo
             echo "---"
-            echo "Imagen sin códec AMBE para el Baofeng DM-32UV, compilada desde ${GITHUB_SHA::8}. El web flasher la instala sola"
-            echo "en unos minutos: https://donttellmeimcute.github.io/dm32-web-cps-flasher/ (toma el códec de tu propia radio)."
+            echo "Image without the AMBE codec for the Baofeng DM-32UV, built from ${GITHUB_SHA::8}. The web flasher installs it on its own"
+            echo "within a few minutes: https://donttellmeimcute.github.io/dm32-web-cps-flasher/ (it takes the codec from your own radio)."
             echo
-            echo "El firmware incluye TX de banco de 220 a 230 MHz mediante PTT manual en FM estrecha."
-            echo "Para medir la salida RF, conecta una carga ficticia de 50 Ω."
+            echo "The firmware includes 220 to 230 MHz bench TX via manual PTT in narrow FM."
+            echo "To measure the RF output, connect a 50 Ω dummy load."
             echo
             echo '```'
             cat dist/SHA256SUMS
