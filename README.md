@@ -120,6 +120,10 @@ the flasher offers. The previous patch series remains in `integration/radiofound
 The **TX** NAC/RAN must match the other equipment's; Pi-Star uses NAC 293 and RAN 1. NXDN 4800 is Icom's «VN»
 (6.25 kHz). If the hotspot needs an offset of hundreds of Hz, correct the radio in **Settings › Advanced › Freq adjust**.
 
+A unit with a faulty power switch or a dead speaker still makes a good dedicated DMR hotspot: see
+[docs/radio-as-hotspot.md](docs/radio-as-hotspot.md) (power switch bypass: bridge the **BAT** and **SW** pads on the
+main board).
+
 To change the talkgroup without editing the codeplug, open **Quick menu › TG** on the P25 or NXDN channel and enter the ID with the keypad or the arrows; on YSF, **Quick menu › Dest** edits the destination callsign. **Quick menu › Code** changes NAC, RAN or DG-ID depending on the mode. These values are temporary; use **Save channel** if you want to keep them.
 
 ### DMR AES-256 with the stock firmware
