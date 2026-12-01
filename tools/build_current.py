@@ -281,6 +281,8 @@ def prepare(tree, dstar=False):
 	run('git', 'apply', '--binary', PATCH_DIR / 'dm32-lcd-bus-timing.patch', cwd=tree)
 	# Gap 0: plain stores, no cycle counter read per byte (about half the transfer time at gap 0 with it)
 	run('git', 'apply', '--binary', PATCH_DIR / 'dm32-lcd-fast-path.patch', cwd=tree)
+	# Debug link view section m17: the call heard, Codec 2's encode and decode times, the voice path counters
+	run('git', 'apply', '--binary', PATCH_DIR / 'm17-debug-view.patch', cwd=tree)
 	run('git', 'submodule', 'update', '--init', '--depth=1', 'third_party/FreeRTOS-Kernel', cwd=tree)
 
 

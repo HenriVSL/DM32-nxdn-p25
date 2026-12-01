@@ -1,0 +1,91 @@
+diff --git a/core/debuglink/debuglink.h b/core/debuglink/debuglink.h
+index 2e25e8c..4cbe127 100644
+--- a/core/debuglink/debuglink.h
++++ b/core/debuglink/debuglink.h
+@@ -60,6 +60,7 @@ enum {
+ 	DL_VIEW_NXDN,		// NXDN on the channel: the call, settings, the provider's fit, engine counters (debuglink_view_nxdn.c)
+ 	DL_VIEW_YSF,		// YSF on the channel: the call, settings, the provider's fit, engine counters (debuglink_view_ysf.c)
+ 	DL_VIEW_NXDN_TRUNK,	// NXDN Type-C CAC and grant follower
++	DL_VIEW_M17,		// M17 on the channel: the call, the CAN, Codec 2's timing and the voice path counters
+ 	DL_VIEW_COUNT
+ };
+ #define DL_VIEW_VERSION		5	// bumped when a key changes meaning or goes away (new keys don't bump it)
+diff --git a/core/debuglink/debuglink_view.c b/core/debuglink/debuglink_view.c
+index 78b03d4..925fc5c 100644
+--- a/core/debuglink/debuglink_view.c
++++ b/core/debuglink/debuglink_view.c
+@@ -52,6 +52,10 @@
+ #include "net/ppp.h"
+ #endif
+ #endif
++#if CONFIG_M17
++#include "radio/radio_m17.h"
++#include "m17/m17_voice.h"
++#endif
+ 
+ static const char *state_key(uint8_t s)
+ {
+@@ -603,7 +607,39 @@ static const char *const section_names[DL_VIEW_COUNT] = { "core", "channel", "dm
+ 						  "dmr_data_stats", "roam", "aprs", "aprs_set", "dmr_ip", "net", "snmp", "usrp",
+ 						  "sfr", "tasks", "crash", "watchdog", "reset", "air", "net_svc",
+ 						  "net_link", "cps", "board", "audio", "t3", "t3_svc", "t3_roam", "voice_cap", "t3_msg",
+-						  "t3_ra", "p25", "p25_trunk", "nxdn", "ysf", "nxdn_trunk" };
++						  "t3_ra", "p25", "p25_trunk", "nxdn", "ysf", "nxdn_trunk", "m17" };
++
++// The m17 section: the call heard now or the last one, and the Codec 2 voice path (m17_voice.h), whose decode and
++// encode times say whether this core keeps up with the 20 ms blocks (docs/spec/m17.md 6). "m17.built=0" without
++// CONFIG_M17
++static void view_m17(const radio_view_t *v, dl_text_t *t)
++{
++#if CONFIG_M17
++	const radio_m17_view_t *n = &v->m17;
++	m17_voice_stats_t s;
++
++	dl_text(t, "m17.built=1\nm17.on=%u\nm17.rx=%u\nm17.played=%u\nm17.late=%u\nm17.slow=%u\n",
++		(n->flags & RADIO_M17_ON) != 0, (n->flags & RADIO_M17_RX) != 0, (n->flags & RADIO_M17_PLAYED) != 0,
++		(n->flags & RADIO_M17_LATE) != 0, (n->flags & RADIO_M17_SLOW) != 0);
++	dl_text(t, "m17.can=%u\nm17.tx_can=%u\nm17.tx=%u\nm17.fit=%u\nm17.src=%s\nm17.dst=%s\nm17.talk=%s\n",
++		n->can, n->tx_can, n->tx, n->fit, n->src, n->dst, n->talk);
++	dl_text(t, "m17.enc_t10=%u\nm17.dec_t10=%u\nm17.rx_slow=%u\nm17.tx_slow=%u\n", n->enc_t10, n->dec_t10,
++		m17VoiceSlow(), m17VoiceTxSlow());
++	m17VoiceGetStats(&s);
++	dl_text(t, "m17.rx_in=%u\nm17.rx_frames=%u\nm17.rx_calls=%u\nm17.rx_underruns=%u\nm17.rx_overflows=%u\n",
++		(unsigned)s.rx_in, (unsigned)s.rx_frames, (unsigned)s.rx_calls, (unsigned)s.rx_underruns,
++		(unsigned)s.rx_overflows);
++	dl_text(t, "m17.tx_frames=%u\nm17.tx_encoded=%u\nm17.tx_dropped=%u\n", (unsigned)s.tx_frames,
++		(unsigned)s.tx_encoded, (unsigned)s.tx_dropped);
++	dl_text(t, "m17.arena_used=%u\nm17.alloc_fails=%u\nm17.create_us=%u\n", (unsigned)s.arena_used,
++		(unsigned)s.alloc_fails, (unsigned)s.create_us);
++	dl_text(t, "m17.enc_us=%u\nm17.enc_us_max=%u\nm17.dec_us=%u\nm17.dec_us_max=%u\n", (unsigned)s.enc_us,
++		(unsigned)s.enc_us_max, (unsigned)s.dec_us, (unsigned)s.dec_us_max);
++#else
++	(void)v;
++	dl_text(t, "m17.built=0\n");
++#endif
++}
+ 
+ const char *debuglink_view_name(uint8_t section)
+ {
+@@ -747,6 +783,9 @@ void debuglink_view_section(uint8_t section, const radio_view_t *v, dl_text_t *t
+ 	case DL_VIEW_YSF:
+ 		debuglink_view_ysf(v, t);
+ 		break;
++	case DL_VIEW_M17:
++		view_m17(v, t);
++		break;
+ 	case DL_VIEW_USRP:
+ #if CONFIG_NET_USRP
+ 		usrp_net_view(t);
+diff --git a/tools/rfoundry_debug.py b/tools/rfoundry_debug.py
+index a052836..99495df 100644
+--- a/tools/rfoundry_debug.py
++++ b/tools/rfoundry_debug.py
+@@ -204,7 +204,7 @@ PRESS, LONG, REPEAT, DOWN, UP = range(5)
+ VIEW_SECTIONS = ["core", "channel", "dmr", "dmr_call", "dmr_stats", "hotspot", "link", "features", "dmr_data",
+                  "storage", "dmr_ext", "dmr_data_stats", "roam", "aprs", "aprs_set", "dmr_ip", "net", "snmp", "usrp",
+                  "sfr", "tasks", "crash", "watchdog", "reset", "air", "net_svc", "net_link", "cps", "board", "audio", "t3",
+-                 "t3_svc", "t3_roam", "voice_cap", "t3_msg", "t3_ra", "p25", "p25_trunk", "nxdn", "ysf", "nxdn_trunk"]
++                 "t3_svc", "t3_roam", "voice_cap", "t3_msg", "t3_ra", "p25", "p25_trunk", "nxdn", "ysf", "nxdn_trunk", "m17"]
+ 
+ OP_CHANNEL_STEP, OP_ZONE_POS, OP_ZONE, OP_VFO, OP_VFO_SET, OP_VFO_STEP, OP_POWER, OP_SQUELCH, OP_BANDWIDTH, \
+     OP_TONE, OP_MONITOR, OP_CLEAR_TEMP, OP_REPLY_CANCEL, OP_HOTSPOT_EXIT, OP_DMR_TARGET, OP_DMR_CONTACT, \
