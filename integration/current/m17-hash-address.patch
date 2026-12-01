@@ -1,0 +1,345 @@
+diff --git a/core/m17/m17_frame.c b/core/m17/m17_frame.c
+index 0c8fe44..1054d0e 100644
+--- a/core/m17/m17_frame.c
++++ b/core/m17/m17_frame.c
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: GPL-3.0-or-later
+ // Copyright (c) 2026 lyra XE1POC
++// Copyright (c) 2026 Henri Lavikainen OH6HL (changes)
+ // M17 frames (m17_frame.h). Section numbers in comments are the M17 Protocol Specification's chapter names.
+ #include "m17_frame.h"
+ 
+@@ -66,15 +67,18 @@ static unsigned b40(char c)
+ 
+ uint64_t m17_addr_encode(const char *cs)
+ {
+-	size_t n = strlen(cs);
++	// Encoding Reserved Addresses: a leading '#' adds 40^9 to the base-40 value of the (up to 8) characters after it
++	size_t hash = cs[0] == '#' ? 1u : 0u;
++	size_t n = strlen(cs + hash);
+ 	uint64_t a = 0;
+ 
+-	if (n > M17_CALLSIGN_LEN)
+-		n = M17_CALLSIGN_LEN;
++	cs += hash;
++	if (n > M17_CALLSIGN_LEN - hash)
++		n = M17_CALLSIGN_LEN - hash;
+ 	// Callsign Encoding: the first character in the least significant digit
+ 	while (n--)
+ 		a = a * 40u + b40(cs[n]);
+-	return a;
++	return hash ? M17_ADDR_HASH + a : a;
+ }
+ 
+ void m17_addr_decode(uint64_t a, char out[M17_CALLSIGN_LEN + 1])
+@@ -85,7 +89,11 @@ void m17_addr_decode(uint64_t a, char out[M17_CALLSIGN_LEN + 1])
+ 		strcpy(out, M17_DEST_ALL);
+ 		return;
+ 	}
+-	if (a <= M17_ADDR_MAX) {
++	if (a <= M17_ADDR_HASH_MAX) {
++		if (a >= M17_ADDR_HASH) {
++			out[n++] = '#';
++			a -= M17_ADDR_HASH;
++		}
+ 		for (; a != 0 && n < M17_CALLSIGN_LEN; a /= 40u)
+ 			out[n++] = alphabet[a % 40u];
+ 	}
+diff --git a/core/m17/m17_frame.h b/core/m17/m17_frame.h
+index 328383f..591fec1 100644
+--- a/core/m17/m17_frame.h
++++ b/core/m17/m17_frame.h
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: GPL-3.0-or-later
+ // Copyright (c) 2026 lyra XE1POC
++// Copyright (c) 2026 Henri Lavikainen OH6HL (changes)
+ // M17 frames (docs/spec/m17.md, from the M17 Protocol Specification): the link setup frame (LSF), stream frames with
+ // their LICH, the address encoding and the CRC. Bytes in, channel symbols out, and back: no state, no RTOS call.
+ //
+@@ -34,6 +35,9 @@
+ 
+ #define M17_ADDR_BROADCAST	0xFFFFFFFFFFFFull	// a destination only
+ #define M17_ADDR_MAX		0xEE6B27FFFFFFull	// "........." : the last base-40 address
++// Hash addresses: '#' and up to 8 base-40 characters, 40^9 plus the base-40 value of the characters after the '#'
++#define M17_ADDR_HASH		0xEE6B28000000ull	// "#" : 40^9
++#define M17_ADDR_HASH_MAX	0xF46108FFFFFFull	// "#........" : 40^9 + 40^8 - 1
+ #define M17_DEST_ALL		"ALL"			// the broadcast address as this firmware shows and stores it
+ 
+ // TYPE (16 bits): bit 0 stream (1) or packet (0), bits 1-2 data type, 3-4 encryption type, 5-6 its subtype (the
+@@ -69,8 +73,9 @@ typedef struct {
+ uint16_t m17_crc(const uint8_t *p, size_t n);
+ 
+ // Base-40 call sign (up to 9 characters of A-Z 0-9 - / . and space; lower case reads as upper, anything else as a
+-// space) to its address, and back. An empty call sign is address 0. The decoder gives "" for 0 and for an address it
+-// can't spell (above M17_ADDR_MAX), M17_DEST_ALL for the broadcast address
++// space) to its address, and back. A leading '#' makes a hash address: '#' and up to 8 more characters, M17_ADDR_HASH
++// to M17_ADDR_HASH_MAX ('#' anywhere else is a space). An empty call sign is address 0. The decoder gives "" for 0 and
++// for an address it can't spell (above M17_ADDR_HASH_MAX), M17_DEST_ALL for the broadcast address
+ uint64_t m17_addr_encode(const char *cs);
+ void m17_addr_decode(uint64_t a, char out[M17_CALLSIGN_LEN + 1]);
+ // A destination as this firmware takes it: M17_DEST_ALL or empty is the broadcast address
+diff --git a/docs/spec/m17.md b/docs/spec/m17.md
+index 7341cb0..90f2490 100644
+--- a/docs/spec/m17.md
++++ b/docs/spec/m17.md
+@@ -1,5 +1,6 @@
+ <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+ <!-- Copyright (c) 2026 lyra XE1POC -->
++<!-- Copyright (c) 2026 Henri Lavikainen OH6HL (changes) -->
+ 
+ # M17
+ 
+@@ -62,7 +63,27 @@ takes either pulse (m17Test models both).
+ | Randomizer | payload bit k XOR bit 7 - k % 8 of byte (k / 8) % 46 of the specification's sequence |
+ | CRC | polynomial 0x5935, initial 0xFFFF, MSB first, no final XOR; over the 30 LSF bytes it gives 0 |
+ | TYPE | bit 0 stream, bits 1-2 data type (2 voice), 3-4 encryption, 5-6 subtype, 7-10 CAN, 11 signed |
+-| Address | base-40, the first character least significant (`m17_addr_encode`); 0xFFFFFFFFFFFF broadcast, shown and stored as `ALL` |
++| Address | base-40, the first character least significant (`m17_addr_encode`); 0xFFFFFFFFFFFF broadcast, shown and stored as `ALL`; a leading `#` is a hash address (below) |
++
++Address ranges (`m17_addr_encode`, `m17_addr_decode`):
++
++| Range | Text | Rule |
++|---|---|---|
++| 0 | empty | reserved; as a destination this firmware sends the broadcast instead |
++| 0x000000000001-0xEE6B27FFFFFF | `A` to `.........` | up to 9 characters, base-40 (`M17_ADDR_MAX` = 40^9 - 1) |
++| 0xEE6B28000000-0xF46108FFFFFF | `#` to `#........` | hash address: `#` and up to 8 characters; 40^9 plus the base-40 value of the characters after the `#` (`M17_ADDR_HASH`, `M17_ADDR_HASH_MAX`) |
++| 0xF46109000000-0xFFFFFFFFFFFE | none | decoded as empty |
++| 0xFFFFFFFFFFFF | `ALL` | broadcast, a destination only |
++
++Examples: `#` 0xEE6B28000000, `#A` 0xEE6B28000001, `#PARROT` 0xEE6BA46DF4B8, `#FINLAND` 0xEE6F4E3620EE, `#ALL`
++0xEE6B28004CE1 (a hash address, not the broadcast). Only a `#` in the first place counts; anywhere else it is outside
++the alphabet and encodes as a space, as before. Lower case reads as upper case; characters past the eighth after the
++`#` are dropped.
++
++The hash rule is the specification's Address Encoding appendix, section Encoding Reserved Addresses, as published
++in its revision of September 2024 (the 40^9 to 40^9 + 40^8 - 1 range, its first and last values, and `#A` as
++0xEE6B28000001). Later revisions (2.0.x) drop that section and call 0xEE6B28000000-0xFFFFFFFFFFFE the Extended range,
++for application use, so the rule stays within what they allow.
+ 
+ Receive decodes with soft values where the provider gives them: the sign bit of a dibit from the symbol's sign, the
+ other from its distance to the inner level; punctured bits enter the Viterbi decoder as 0.
+@@ -94,7 +115,10 @@ the safe stand-in (DMR, receive only) as for the other modes.
+ 
+ A zeroed or missing block is CAN 0, destination `ALL`. Radio-wide record (key 0x0A00 + 7): the source call sign, 9
+ ASCII characters; blank, the radio's name (the CPS call sign) is sent. Call signs are upper-cased; a character
+-outside the M17 alphabet is sent as a space (the Codeplug Editor warns).
++outside the M17 alphabet is sent as a space (the Codeplug Editor warns). A destination may start with `#` (a hash
++address, section 1: `#PARROT`, `#FINLAND`); the `#` is stored as its ASCII byte like any other character, so it takes
++one of the 9, and the Codeplug Editor accepts it in the first place of a destination only. The radio's text entry
++types `#` on key 0.
+ 
+ The VFO and a channel made M17 for now use the RAM settings (CAN 0, destination `ALL`). The radio's channel editor
+ has M17 on the Mode row, with CAN and Destination rows; a save writes the tag as YSF's does
+diff --git a/docs/user/14-hotspot.md b/docs/user/14-hotspot.md
+index 7a9cf49..96f014a 100644
+--- a/docs/user/14-hotspot.md
++++ b/docs/user/14-hotspot.md
+@@ -123,7 +123,8 @@ As an M17 hotspot the screen shows M17 instead of DMR:
+ - M17 as the mode, in the status bar on screens tall enough to show it;
+ - "CAN" and the channel access number of the last M17 call instead of the color code. The host doesn't tell the radio
+   its CAN, so the radio reads it from each call; it appears after the first call;
+-- the last M17 call: "RF" or "Net", the caller's call sign, an arrow and the destination ("ALL" for everyone). A call
++- the last M17 call: "RF" or "Net", the caller's call sign, an arrow and the destination ("ALL" for everyone, a "#"
++  name such as "#PARROT" as sent). A call
+   the radio joined late, without its first frame, doesn't change it.
+ 
+ The color code the host sends in an M17-only set-up is its `[DMR] ColorCode` (1 unless set), unused while DMR is off.
+diff --git a/site/static/js/codeplug/mode_m17.js b/site/static/js/codeplug/mode_m17.js
+index 62467df..f09a162 100644
+--- a/site/static/js/codeplug/mode_m17.js
++++ b/site/static/js/codeplug/mode_m17.js
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: GPL-3.0-or-later
+ // Copyright (c) 2026 lyra XE1POC
++// Copyright (c) 2026 Henri Lavikainen OH6HL (changes)
+ // The M17 mode module of the Codeplug Editor (docs/spec/m17.md 5): kind 7 on the channel-mode layer (channelmodes.js).
+ // The channel holds its channel access number (CAN) and the destination; the source call sign is the radio's own (the
+ // radio-wide record).
+@@ -9,6 +10,8 @@ import { u8, grow } from "./modebytes.js";
+ export const CAN_MAX = 15, CALLSIGN_LEN = 9, DEST_ALL = "ALL";
+ // The M17 alphabet (base-40 addresses): letters, digits, '-', '/', '.' and space; lower case reads as upper case
+ const ALPHABET = /^[A-Za-z0-9\-/. ]*$/;
++// A destination may also be a hash address: '#' and up to 8 characters of the alphabet ("#PARROT")
++const DEST_ALPHABET = /^#?[A-Za-z0-9\-/. ]*$/;
+ 
+ function unpackCall(b, off) {
+ 	let s = "";
+@@ -52,7 +55,7 @@ export function encodeIdentity(s, prev = null) {
+ 	return v;
+ }
+ 
+-const callOk = (s) => !s || (s.length <= CALLSIGN_LEN && ALPHABET.test(s));
++const callOk = (s, alphabet = ALPHABET) => !s || (s.length <= CALLSIGN_LEN && alphabet.test(s));
+ 
+ export const m17Kind = {
+ 	id: 7,
+@@ -71,7 +74,7 @@ export const m17Kind = {
+ 		{ key: "dest", label: "editor.m17.dest", type: "text", blank: DEST_ALL, help: "editor.m17.dest_help" },
+ 	],
+ 	validate(c, p, problem) {
+-		if (!callOk(p.dest)) problem.warn("dest", "m17_call_chars");
++		if (!callOk(p.dest, DEST_ALPHABET)) problem.warn("dest", "m17_call_chars");
+ 	},
+ 	settings: {
+ 		key: "m17",
+diff --git a/site/tests/modes.test.mjs b/site/tests/modes.test.mjs
+index d7a1941..6bafd5f 100644
+--- a/site/tests/modes.test.mjs
++++ b/site/tests/modes.test.mjs
+@@ -1,6 +1,7 @@
+ // SPDX-License-Identifier: MIT
+ // Copyright (c) 2026 The RadioFoundry Authors
+ // Copyright (c) 2026 lyra XE1POC (changes)
++// Copyright (c) 2026 Henri Lavikainen OH6HL (changes)
+ // The channel-mode layer of the Codeplug Editor (docs/spec/channel-modes.md): static/js/codeplug/channelmodes.js, the
+ // registry (modes.js) and the DMR Tier III and P25 modules, against the shared vectors (tests/vectors/channel-modes.txt)
+ // the C host tests read too. Run with node --test site/tests/ (site/tests/run.sh).
+@@ -697,6 +698,17 @@ test("M17: offered with the radio's feature; call signs in the M17 alphabet", ()
+ 	assert.ok(has(validate(m, { features: "FM,DMR,YSF" }), "mode_not_in_radio"));
+ 	a.params.dest = "AB1CD";
+ 	assert.ok(!has(validate(m, { features: "FM,DMR,M17" }), "m17_call_chars"));
++	// Hash addresses: a leading '#' and up to 8 more characters; a '#' elsewhere is outside the alphabet
++	for (const dest of ["#PARROT", "#finland", "#........"]) {
++		a.params.dest = dest;
++		assert.ok(!has(validate(m, { features: "FM,DMR,M17" }), "m17_call_chars"), dest);
++	}
++	for (const dest of ["AB#CD", "##A", "#123456789"]) {
++		a.params.dest = dest;
++		assert.ok(has(validate(m, { features: "FM,DMR,M17" }), "m17_call_chars"), dest);
++	}
++	assert.equal(hexOf(m17.encodeConv({ can: 0, dest: "#parrot" })), "0023504152524F542020");
++	assert.deepEqual(m17.decodeConv(m17.encodeConv({ can: 2, dest: "#FINLAND" })), { can: 2, dest: "#FINLAND" });
+ });
+ 
+ // A codeplug with an NXDN channel on a group, one on a unit, and the radio-wide unit ID
+diff --git a/tests/host/m17Test.c b/tests/host/m17Test.c
+index 4f4db5a..3fb4c18 100644
+--- a/tests/host/m17Test.c
++++ b/tests/host/m17Test.c
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: GPL-3.0-or-later
+ // Copyright (c) 2026 lyra XE1POC
++// Copyright (c) 2026 Henri Lavikainen OH6HL (changes)
+ // M17 frames (core/m17/m17_frame.c): the spec's CRC and address vectors, the LSF and stream frames through their FEC
+ // with symbol errors, hard and soft.
+ #include <stdio.h>
+@@ -46,12 +47,61 @@ static void addresses(void)
+ 	m17_addr_decode(M17_ADDR_MAX, s);
+ 	CHECK(strcmp(s, ".........") == 0);
+ 	m17_addr_decode(M17_ADDR_MAX + 1, s);
+-	CHECK(s[0] == '\0');
++	CHECK(strcmp(s, "#") == 0);
+ 	m17_addr_decode(M17_ADDR_BROADCAST, s);
+ 	CHECK(strcmp(s, M17_DEST_ALL) == 0);
+ 	CHECK(m17_dest_encode("ALL") == M17_ADDR_BROADCAST);
+ 	CHECK(m17_dest_encode("") == M17_ADDR_BROADCAST);
+ 	CHECK(m17_dest_encode("M17-M17 C") == m17_addr_encode("M17-M17 C"));
++	CHECK(m17_addr_encode("ALL") == 0x4CE1u);
++}
++
++// Encoding Reserved Addresses: '#' and up to 8 base-40 characters, 40^9 plus the value of the characters after it
++static void hash_addresses(void)
++{
++	static const struct { const char *cs; uint64_t a; } v[] = {
++		{ "#", 0xEE6B28000000ull },		// the spec's vectors: a lone hash, "#A", the last
++		{ "#A", 0xEE6B28000001ull },
++		{ "#........", 0xF46108FFFFFFull },
++		{ "#PARROT", 0xEE6BA46DF4B8ull },
++		{ "#FINLAND", 0xEE6F4E3620EEull },
++		{ "#ECHO", 0xEE6B280ED87Dull },
++		{ "#M17-M17C", 0xEEFEB2AECAEDull },
++		{ "#ALL", 0xEE6B28004CE1ull },		// a hash address, not the broadcast
++		{ "#AB1CD", 0xEE6B28000000ull + 0x9FDD51u },
++	};
++	char s[M17_CALLSIGN_LEN + 1];
++
++	CHECK(M17_ADDR_HASH == M17_ADDR_MAX + 1);
++	CHECK(M17_ADDR_HASH_MAX == M17_ADDR_HASH + (M17_ADDR_MAX + 1) / 40u - 1);	// 40^9 + 40^8 - 1
++	for (size_t i = 0; i < sizeof v / sizeof v[0]; i++) {
++		CHECK(m17_addr_encode(v[i].cs) == v[i].a);
++		CHECK(m17_dest_encode(v[i].cs) == v[i].a);
++		m17_addr_decode(v[i].a, s);
++		CHECK(strcmp(s, v[i].cs) == 0);
++	}
++	// Lower case reads as upper; trailing spaces don't count; past 8 characters after the '#' is cut
++	CHECK(m17_addr_encode("#parrot") == 0xEE6BA46DF4B8ull);
++	CHECK(m17_addr_encode("#PARROT  ") == 0xEE6BA46DF4B8ull);
++	CHECK(m17_addr_encode("#FINLANDXY") == m17_addr_encode("#FINLANDX"));
++	CHECK(m17_addr_encode("#........X") == M17_ADDR_HASH_MAX);
++	// A space inside survives the round trip; a '#' past the first character is a space, as any character outside
++	// the alphabet
++	m17_addr_decode(m17_addr_encode("# A"), s);
++	CHECK(strcmp(s, "# A") == 0);
++	CHECK(m17_addr_encode("AB#CD") == m17_addr_encode("AB CD"));
++	CHECK(m17_addr_encode(" #A") == m17_addr_encode("  A"));
++	// Past the hash range: the rest of the Extended space has no spelling
++	m17_addr_decode(M17_ADDR_HASH_MAX + 1, s);
++	CHECK(s[0] == '\0');
++	m17_addr_decode(M17_ADDR_BROADCAST - 1, s);
++	CHECK(s[0] == '\0');
++	m17_addr_decode(0, s);
++	CHECK(s[0] == '\0');
++	// Normal call signs keep their addresses
++	CHECK(m17_addr_encode("OH6HL") < M17_ADDR_HASH);
++	m17_addr_decode(m17_addr_encode("OH6HL"), s);
++	CHECK(strcmp(s, "OH6HL") == 0);
+ }
+ 
+ static void make_lsf(uint8_t lsf[M17_LSF_BYTES], uint8_t can)
+@@ -624,6 +674,7 @@ int main(void)
+ {
+ 	crc_vectors();
+ 	addresses();
++	hash_addresses();
+ 	lsf_frames();
+ 	stream_frames();
+ 	eot();
+diff --git a/tests/host/radioCoreTest.c b/tests/host/radioCoreTest.c
+index caad910..75498bd 100644
+--- a/tests/host/radioCoreTest.c
++++ b/tests/host/radioCoreTest.c
+@@ -1,6 +1,7 @@
+ // SPDX-License-Identifier: MIT
+ // Copyright (c) 2026 The RadioFoundry Authors
+ // Copyright (c) 2026 lyra XE1POC (changes)
++// Copyright (c) 2026 Henri Lavikainen OH6HL (changes)
+ // The radio core's state machine (core/radio/radio_sm.c) against a fake board and a fake codeplug
+ #include "input/input.h"
+ #include "input/keyassign.h"
+@@ -12443,7 +12444,7 @@ static void test_m17(void)
+ 
+ 	// PTT: the far engine hears our call with the channel's fields and the radio's name as the source
+ 	m17_engine_cfg_t far = { .rx_can = M17_CAN_ANY, .tx_can = 5, .src = m17_addr_encode("N0CALL"),
+-				 .dst = M17_ADDR_BROADCAST };
++				 .dst = m17_dest_encode("#FINLAND") };
+ 	memset(&m17_far, 0, sizeof(m17_far));
+ 	CHECK(m17_engine_begin(&m17_far_eng, &fake_air1, &far, &m17_far_hooks, NULL));
+ 	sm.set.talk_permit = false;
+@@ -12468,6 +12469,7 @@ static void test_m17(void)
+ 	run(600);
+ 	CHECK((sm.view.m17.flags & (RADIO_M17_RX | RADIO_M17_PLAYED)) == (RADIO_M17_RX | RADIO_M17_PLAYED));
+ 	CHECK(strcmp(sm.view.m17.src, "N0CALL") == 0 && sm.view.m17.can == 5 && sm.view.state == RS_RX);
++	CHECK(strcmp(sm.view.m17.dst, "#FINLAND") == 0);	// a hash address shows with its '#'
+ 	CHECK(aud.started && aud.cb == m17VoiceAudioBlock);
+ 	int starts = aud.starts;
+ 	sm.set.key_beep = true;
+@@ -12493,6 +12495,19 @@ static void test_m17(void)
+ 	m17_engine_tx_clear(&m17_far_eng);
+ 	m17_engine_end(&m17_far_eng);
+ 
++	// A hash destination ("#PARROT") keeps its '#' through the channel tag's 9 ASCII bytes and goes out as a hash
++	// address, not as a space
++	{
++		m17_conv_t h = { .can = 1, .dest = "#parrot" }, back;
++		uint8_t blk[M17_CP_CONV_LEN];
++
++		m17_conv_encode(&h, blk);
++		CHECK(blk[1] == '#' && memcmp(blk + 1, "#PARROT  ", M17_CALLSIGN_LEN) == 0);
++		m17_conv_decode(blk, (int)sizeof blk, &back);
++		CHECK(strcmp(back.dest, "#PARROT") == 0 && back.can == 1);
++		CHECK(m17_dest_encode(back.dest) == M17_ADDR_HASH + m17_addr_encode("PARROT"));
++	}
++
+ 	// Sustained late encodes cut TX. The guard leaves the radio ready to try again after PTT release.
+ 	CHECK(!m17VoiceSlow() && (sm.view.m17.flags & RADIO_M17_SLOW) == 0);
+ 	uint32_t encoded = (m17VoiceGetStats(&vs), vs.tx_encoded);

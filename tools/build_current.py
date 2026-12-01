@@ -293,6 +293,8 @@ def prepare(tree, dstar=False):
 	run('git', 'apply', '--binary', PATCH_DIR / 'hotspot-m17.patch', cwd=tree)
 	# M17 hotspot: screen shows M17, the CAN and last call from each LSF; RX locks only on LSF or confirmed stream sync
 	run('git', 'apply', '--binary', PATCH_DIR / 'hotspot-m17-screen.patch', cwd=tree)
+	# M17 '#' addresses: "#PARROT" is 40^9 plus base-40 of the up to 8 characters after the '#', sent and shown
+	run('git', 'apply', '--binary', PATCH_DIR / 'm17-hash-address.patch', cwd=tree)
 	run('git', 'submodule', 'update', '--init', '--depth=1', 'third_party/FreeRTOS-Kernel', cwd=tree)
 
 
