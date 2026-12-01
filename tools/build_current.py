@@ -283,6 +283,8 @@ def prepare(tree, dstar=False):
 	run('git', 'apply', '--binary', PATCH_DIR / 'dm32-lcd-fast-path.patch', cwd=tree)
 	# Debug link view section m17: the call heard, Codec 2's encode and decode times, the voice path counters
 	run('git', 'apply', '--binary', PATCH_DIR / 'm17-debug-view.patch', cwd=tree)
+	# Stub entry: refuse BEGIN/DATA/ENTER (reason 2) while M17 or D-Star holds the codec window it loads into
+	run('git', 'apply', '--binary', PATCH_DIR / 'stub-entry-span-in-use.patch', cwd=tree)
 	run('git', 'submodule', 'update', '--init', '--depth=1', 'third_party/FreeRTOS-Kernel', cwd=tree)
 
 

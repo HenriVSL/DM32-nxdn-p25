@@ -1,0 +1,308 @@
+diff --git a/core/stubentry/stub_entry.c b/core/stubentry/stub_entry.c
+--- a/core/stubentry/stub_entry.c
++++ b/core/stubentry/stub_entry.c
+@@ -117,10 +117,14 @@
+ 	bool enter = false;
+ 	uint32_t entry = 0;
+ 	stub.transmitting = tx;
++	stub.span_in_use = board.vocoder != NULL && board.vocoder->window_out != NULL && board.vocoder->window_out();
+ 	size_t n = stub_load_request(&stub, req, len, out, cap, &enter, &entry);
+ 	if (n == 2 && out[0] == DL_ST_REFUSED && out[1] == STUB_REFUSE_WATCHDOG) {
+ 		dlog("stub: refused, it doesn't feed the watchdog (an older loader)");
+ 	}
++	if (n == 2 && out[0] == DL_ST_REFUSED && out[1] == STUB_REFUSE_IN_USE) {
++		dlog("stub: refused, its RAM is lent to a voice path (an M17 or D-Star channel)");
++	}
+ 	if (enter) {
+ 		enter_pending = true;
+ 		enter_addr = entry;
+diff --git a/core/stubentry/stub_load.c b/core/stubentry/stub_load.c
+--- a/core/stubentry/stub_load.c
++++ b/core/stubentry/stub_load.c
+@@ -133,6 +133,14 @@
+ 	if (len < 1) {
+ 		return status_only(out, DL_ST_BAD_ARG);
+ 	}
++	if (s->span_in_use && (req[0] == STUB_OP_BEGIN || req[0] == STUB_OP_DATA || req[0] == STUB_OP_ENTER)) {
++		// What was written may already be overwritten, and a write now would corrupt the borrower: drop the transfer
++		s->armed = false;
++		s->received = 0;
++		out[0] = DL_ST_REFUSED;
++		out[1] = STUB_REFUSE_IN_USE;
++		return 2;
++	}
+ 	switch (req[0]) {
+ 	case STUB_OP_INFO:
+ 		return op_info(s, out);
+diff --git a/core/stubentry/stub_load.h b/core/stubentry/stub_load.h
+--- a/core/stubentry/stub_load.h
++++ b/core/stubentry/stub_load.h
+@@ -26,6 +26,10 @@
+ // (the STM32 IWDG), and the image header doesn't say the stub feeds it (docs/spec/stub-stm32f4.md 3.1). A bad
+ // magic is refused with no reason byte
+ #define STUB_REFUSE_WATCHDOG	1u
++// BEGIN, DATA and ENTER refused (DL_ST_REFUSED) with this reason: the RAM span is lent to a running voice path (the
++// codec window, held by an M17 or D-Star channel's engine and codec), which would overwrite the image. A transfer in
++// progress is dropped; the host starts again with BEGIN once the radio has left that channel
++#define STUB_REFUSE_IN_USE	2u
+ // The biggest DATA chunk that fits a DL_REQ_MAX request (op byte + offset u32 + bytes)
+ #define STUB_CHUNK_MAX		(DL_REQ_MAX - 1u - 4u)
+ // The longest reply: INFO's
+@@ -42,6 +46,7 @@
+ 	uint32_t received;	// highest offset + length written, for progress and the exact-fill check
+ 	bool transmitting;	// set by the caller before each request: ENTER answers BUSY while the radio is on air,
+ 				// since the monitor would leave the transmitter keyed for the whole session
++	bool span_in_use;	// set by the caller before each request: the span is lent to a voice path (STUB_REFUSE_IN_USE)
+ 	// Optional (NULL: any image): the platform's last check of a verified image before ENTER fires. False refuses
+ 	// ENTER with reason STUB_REFUSE_WATCHDOG: the image doesn't feed a watchdog that can't be stopped
+ 	bool (*image_ok)(const uint8_t *img, uint32_t len);
+diff --git a/docs/spec/debuglink.md b/docs/spec/debuglink.md
+--- a/docs/spec/debuglink.md
++++ b/docs/spec/debuglink.md
+@@ -710,6 +710,11 @@
+ | 2 DATA | offset u32, bytes (<= max_chunk) | received u32: write a chunk (the frame's CRC-16 guards it). Not armed, or past total_len: bad argument |
+ | 3 ENTER | magic u32 | ok then (after the reply) quiesce and jump; the monitor answers next. Bad magic: refused; incomplete or the CRC-32 mismatches: bad argument; the radio transmitting: busy (the image stays loaded, ENTER again later); the platform's image check says no: refused with reason byte 1 (`STUB_REFUSE_WATCHDOG`: the STM32's IWDG runs and the image header doesn't say the stub feeds it: no header, a version before 3 or no feed flag, [stub-stm32f4.md](stub-stm32f4.md) 3.1, [watchdog.md](watchdog.md) 3.1) |
+ 
++BEGIN, DATA and ENTER answer refused with reason byte 2 (`STUB_REFUSE_IN_USE`) while the span is lent to a voice path:
++on a platform whose vocoder lends its code window (`hal_vocoder_t.window_out`), the span lies in that window, and an
++M17 or D-Star channel (its engine and codec) holds it from entering that mode until leaving it. A transfer in progress
++is dropped (armed 0); the host starts again with BEGIN after the radio has left the channel. INFO still answers.
++
+ The CRC-32 is the standard (zlib) CRC-32. Per-chunk integrity is the debug link frame's own CRC-16, so DATA carries no
+ second checksum; the span is zeroed at BEGIN, so a dropped chunk leaves zeros that fail the ENTER CRC-32. After an ok
+ ENTER the firmware sends the reply, draws a static banner on the display ("PC Loader Connected" / "Power-cycle to exit",
+diff --git a/docs/spec/stub-entry.md b/docs/spec/stub-entry.md
+--- a/docs/spec/stub-entry.md
++++ b/docs/spec/stub-entry.md
+@@ -81,6 +81,7 @@
+ |---|---|
+ | The magic `'C7SB'` on BEGIN and ENTER, the exact length and the CRC-32 of the whole image before the jump | `stub_load.c` |
+ | ENTER while the radio core is transmitting, or the hotspot is sending, answers busy before the image is looked at | `stub_entry_request` |
++| BEGIN, DATA and ENTER while the span is lent to a voice path (the codec window held by an M17 or D-Star channel, `hal_vocoder_t.window_out`) are refused with reason 2 and drop the transfer, so the image is never written into memory the voice path uses (an upload during M17 used to end in a CRC-32 mismatch at ENTER) | `stub_load.c`, `stub_entry_request` |
+ | The platform's image check (the STM32 IWDG: the stub must say it feeds it) | `hal_system_t.stub_image_ok`, [stub-stm32f4.md](stub-stm32f4.md) 3.1 |
+ | 100 ms after the ENTER reply, the jump is dropped if the radio is transmitting; otherwise `tx_off`, the banner, the jump | `stub_entry_service` |
+ 
+diff --git a/hal/hal_vocoder.h b/hal/hal_vocoder.h
+--- a/hal/hal_vocoder.h
++++ b/hal/hal_vocoder.h
+@@ -53,6 +53,9 @@
+ 	// borrower must be done with the memory first. A platform that lends it defines HAL_VOCODER_WINDOW
+ 	void *(*lend_window)(size_t *len);
+ 	void (*reclaim_window)(void);
++	// Optional (NULL: never lent): true from lend_window until reclaim_window. The stub entry asks it, since its RAM
++	// span lies in the window on a platform that lends one, and refuses to load into memory a voice path is using
++	bool (*window_out)(void);
+ 	// Optional: fn(arg) run with the stack pointer at top (8-byte aligned, the stack growing down from it): a borrower of
+ 	// the window runs code there whose frames the calling task's stack has no room for. Interrupts keep their own stack
+ 	void (*call_on_stack)(void (*fn)(void *arg), void *arg, void *top);
+diff --git a/platform/hrc7000/vocoder.c b/platform/hrc7000/vocoder.c
+--- a/platform/hrc7000/vocoder.c
++++ b/platform/hrc7000/vocoder.c
+@@ -322,10 +322,16 @@
+ 	window_lent = false;
+ }
+ 
++static bool window_out(void)
++{
++	return window_lent;
++}
++
+ const hal_vocoder_t hrc_vocoder = {
+ 	.present = present, .reset = reset, .encode = encode, .decode = decode, .profile = profile,
+ 	.options = options, .set_options = set_options, .encode_flags = encode_flags, .lend = lend,
+-	.lend_window = lend_window, .reclaim_window = reclaim_window, .call_on_stack = hrc_call_on_stack,
++	.lend_window = lend_window, .reclaim_window = reclaim_window, .window_out = window_out,
++	.call_on_stack = hrc_call_on_stack,
+ };
+ 
+ uint16_t hrc_vocoder_tag(void)
+diff --git a/site/static/js/flasher/stub.js b/site/static/js/flasher/stub.js
+--- a/site/static/js/flasher/stub.js
++++ b/site/static/js/flasher/stub.js
+@@ -429,7 +429,7 @@
+ 		if (image.length > offer.size) throw new StubError(`the stub (${image.length} bytes) does not fit RadioFoundry's free RAM (${offer.size} bytes)`);
+ 		if (entry === null) univFits(image, offer.load, [offer.load, offer.size]);
+ 		this.log(`RadioFoundry offers ${offer.size} bytes of RAM at 0x${offer.load.toString(16)}; sending the ${image.length}-byte stub`);
+-		await dl(concat(new Uint8Array([1]), le32(STUB_MAGIC), le32(image.length), le32(crc32(image)), le32(entry ?? offer.load)), "the stub transfer");
++		await dl(concat(new Uint8Array([1]), le32(STUB_MAGIC), le32(image.length), le32(crc32(image)), le32(entry ?? offer.load)), "the stub transfer (status 7: an M17 or D-Star channel is using that RAM; switch the radio to another channel)");
+ 		for (let off = 0; off < image.length; off += offer.chunk) {
+ 			await dl(concat(new Uint8Array([2]), le32(off), image.subarray(off, off + offer.chunk)), `the chunk at ${off}`);
+ 			progress(Math.min(off + offer.chunk, image.length), image.length);
+diff --git a/stub/stubtool.py b/stub/stubtool.py
+--- a/stub/stubtool.py
++++ b/stub/stubtool.py
+@@ -1203,13 +1203,21 @@
+         self.log("RadioFoundry offers %d bytes of RAM at 0x%X; sending the %d-byte stub in %d-byte chunks" % (size, load, len(image), chunk))
+         r = self.dl_request(DL_STUB, b"\x01" + STUB_MAGIC.to_bytes(4, "little") + len(image).to_bytes(4, "little")
+                             + (zlib.crc32(image) & 0xFFFFFFFF).to_bytes(4, "little") + entry.to_bytes(4, "little"))
++        in_use = ("RadioFoundry refused the stub: the RAM it loads into is in use by an M17 or D-Star channel. Switch "
++                  "the radio to another channel (or leave hotspot mode) and run again")
++        if r[0] == 7 and len(r) > 1 and r[1] == 2:
++            raise DumpError(in_use)
+         if r[0] != 0:
+             raise DumpError("RadioFoundry refused the stub transfer (status %d)" % r[0])
+         for off in range(0, len(image), chunk):
+             r = self.dl_request(DL_STUB, b"\x02" + off.to_bytes(4, "little") + image[off:off + chunk])
++            if r[0] == 7 and len(r) > 1 and r[1] == 2:
++                raise DumpError(in_use)
+             if r[0] != 0:
+                 raise DumpError("RadioFoundry refused the chunk at offset %d (status %d)" % (off, r[0]))
+         r = self.dl_request(DL_STUB, b"\x03" + STUB_MAGIC.to_bytes(4, "little"))
++        if r[0] == 7 and len(r) > 1 and r[1] == 2:
++            raise DumpError(in_use)
+         if r[0] == 3:
+             raise DumpError("RadioFoundry refused to enter the stub: the radio is transmitting. Release PTT and run again")
+         if r[0] == 7 and len(r) > 1 and r[1] == 1:
+@@ -2343,6 +2351,7 @@
+         self.mem = bytearray(span[1])
+         self.total = self.crc = None
+         self.entered = False
++        self.in_use = False                         # the span lent to M17 / D-Star: BEGIN, DATA, ENTER refused (7, 2)
+ 
+     def reset_input_buffer(self):
+         self.out = b""
+@@ -2364,6 +2373,8 @@
+         if op == 0:
+             body = (STUB_MAGIC.to_bytes(4, "little") + self.span[0].to_bytes(4, "little") + self.span[1].to_bytes(4, "little")
+                     + (59).to_bytes(2, "little") + b"\0" + (0).to_bytes(4, "little"))
++        elif self.in_use:
++            st, body = 7, b"\x02"
+         elif op == 1:
+             self.total, self.crc = int.from_bytes(p[5:9], "little"), int.from_bytes(p[9:13], "little")
+             self.mem = bytearray(self.span[1])
+@@ -2789,6 +2800,13 @@
+                 check(False, "a stub linked for 0x%X is refused by the 0x%X span" % (other, base))
+             except DumpError:
+                 check(not rfoundry.entered and rfoundry.total is None, "stub for 0x%X refused before BEGIN on the 0x%X span" % (other, base))
++    rfoundry = FakeRFoundry((0x17000, 0x18000))
++    rfoundry.in_use = True
++    try:
++        Radio(rfoundry, log=quiet).rfoundry_enter()
++        check(False, "a span lent to an M17 / D-Star channel refuses the stub")
++    except DumpError as e:
++        check(not rfoundry.entered and "M17" in str(e), "a refused span in use names the channel to leave (%s)" % e)
+     rfoundry = FakeRFoundry((0x40000, 0x10000))
+     try:
+         Radio(rfoundry, log=quiet).rfoundry_enter("legacy")
+diff --git a/tests/host/ambeVoiceTest.c b/tests/host/ambeVoiceTest.c
+--- a/tests/host/ambeVoiceTest.c
++++ b/tests/host/ambeVoiceTest.c
+@@ -47,7 +47,7 @@
+ 	pcm[159] = 1000;
+ }
+ static const hal_vocoder_t vocoder = { fake_present, fake_reset, fake_encode, fake_decode, NULL, NULL, NULL, NULL, NULL,
+-					    NULL, NULL, NULL };
++					    NULL, NULL, NULL, NULL };
+ 
+ // A vocoder with encode options, built as the AMBE+2 hosts are: set_options keeps the flags word, and each frame is
+ // two codec calls (two halves) that both pass it. Every call's flags are recorded
+diff --git a/tests/host/radioCoreTest.c b/tests/host/radioCoreTest.c
+--- a/tests/host/radioCoreTest.c
++++ b/tests/host/radioCoreTest.c
+@@ -267,7 +267,7 @@
+ #define v_lend NULL
+ #endif
+ static const hal_vocoder_t fake_vocoder = { v_present, v_reset, v_encode, v_decode, NULL, v_options, v_set_options,
+-					    NULL, v_lend, NULL, NULL, NULL };
++					    NULL, v_lend, NULL, NULL, NULL, NULL };
+ static const char *codec_profile;
+ static const char *v_profile(void) { return codec_profile; }
+ static uint8_t p_mic(void) { return 0; }
+@@ -5622,7 +5622,7 @@
+ 	// VERSION's codec=: a codec stopped for a stub upload (present() false) still reports its profile from flash
+ 	{
+ 		const hal_vocoder_t pv = { v_present, v_reset, v_encode, v_decode, v_profile, NULL, NULL, NULL, NULL, NULL,
+-					   NULL, NULL };
++					   NULL, NULL, NULL };
+ 		bool was = codec_present;
+ 		CHECK(strcmp(debuglink_codec_id(NULL), "none") == 0);
+ 		codec_present = false;
+diff --git a/tests/host/radioFeaturesTest.c b/tests/host/radioFeaturesTest.c
+--- a/tests/host/radioFeaturesTest.c
++++ b/tests/host/radioFeaturesTest.c
+@@ -304,7 +304,7 @@
+ }
+ static void v_decode(const uint8_t *bits, int16_t *pcm) { (void)bits; memset(pcm, 0, VOCODER_FRAME_SAMPLES * 2); }
+ static const hal_vocoder_t fake_vocoder = { v_present, v_reset, v_encode, v_decode, NULL, NULL, NULL, NULL, NULL,
+-					    NULL, NULL, NULL };
++					    NULL, NULL, NULL, NULL };
+ 
+ static const band_t bands[] = {
+ 	{ 136000000, 174000000, true },
+diff --git a/tests/host/radioListenBandsTest.c b/tests/host/radioListenBandsTest.c
+--- a/tests/host/radioListenBandsTest.c
++++ b/tests/host/radioListenBandsTest.c
+@@ -161,7 +161,7 @@
+ static void v_encode(const int16_t *pcm, uint8_t *bits) { (void)pcm; memset(bits, 0, VOCODER_BITS); }
+ static void v_decode(const uint8_t *bits, int16_t *pcm) { (void)bits; memset(pcm, 0, VOCODER_FRAME_SAMPLES * 2); }
+ static const hal_vocoder_t fake_vocoder = { v_present, v_reset, v_encode, v_decode, NULL, NULL, NULL, NULL, NULL,
+-					    NULL, NULL, NULL };
++					    NULL, NULL, NULL, NULL };
+ 
+ // A band table with the air band and the broadcast band: RX-only bands below the VHF transmit band
+ static const band_t bands[] = {
+diff --git a/tests/host/roamTest.c b/tests/host/roamTest.c
+--- a/tests/host/roamTest.c
++++ b/tests/host/roamTest.c
+@@ -692,7 +692,7 @@
+ static void v_encode(const int16_t *pcm, uint8_t *bits) { (void)pcm; memset(bits, 0, VOCODER_BITS); }
+ static void v_decode(const uint8_t *bits, int16_t *pcm) { (void)bits; memset(pcm, 0, VOCODER_FRAME_SAMPLES * 2); }
+ static const hal_vocoder_t fake_vocoder = { v_present, v_reset, v_encode, v_decode, NULL, NULL, NULL, NULL, NULL,
+-					    NULL, NULL, NULL };
++					    NULL, NULL, NULL, NULL };
+ 
+ static const band_t bands[] = {
+ 	{ 136000000, 174000000, true },
+diff --git a/tests/host/stubEntryTest.c b/tests/host/stubEntryTest.c
+--- a/tests/host/stubEntryTest.c
++++ b/tests/host/stubEntryTest.c
+@@ -337,6 +337,49 @@
+ 	n = req(&s, r, 5, out, &enter, &entry);
+ 	CHECK(out[0] == DL_ST_BAD_ARG && !enter, "ENTER rejects an incomplete image (%u)", out[0]);
+ 
++	// The span lent to a voice path (an M17 channel's engine and Codec 2 in the codec window): BEGIN, DATA and ENTER
++	// are refused with the reason byte, nothing is written, and a transfer in progress is dropped. INFO still answers
++	memset(region, 0x5A, sizeof(region));
++	s.span_in_use = true;
++	r[0] = STUB_OP_BEGIN;
++	put32(r + 1, STUB_MAGIC);
++	put32(r + 5, sizeof(img));
++	put32(r + 9, img_crc);
++	put32(r + 13, img_entry);
++	n = req(&s, r, 17, out, &enter, &entry);
++	CHECK(n == 2 && out[0] == DL_ST_REFUSED && out[1] == STUB_REFUSE_IN_USE, "BEGIN refused while in use (%u, %u)",
++	      out[0], out[1]);
++	CHECK(region[0] == 0x5A && region[sizeof(img) - 1u] == 0x5A, "BEGIN in use leaves the borrower's memory alone");
++	r[0] = STUB_OP_INFO;
++	n = req(&s, r, 1, out, &enter, &entry);
++	CHECK(n == 20 && out[0] == DL_ST_OK && out[15] == 0, "INFO while in use: ok, not armed");
++	// A transfer begun before the span was lent, then refused on the next DATA: dropped, ENTER does not fire
++	s.span_in_use = false;
++	r[0] = STUB_OP_BEGIN;
++	put32(r + 1, STUB_MAGIC);
++	put32(r + 5, sizeof(img));
++	put32(r + 9, img_crc);
++	put32(r + 13, img_entry);
++	n = req(&s, r, 17, out, &enter, &entry);
++	CHECK(out[0] == DL_ST_OK, "BEGIN ok once the span is back (%u)", out[0]);
++	r[0] = STUB_OP_DATA;
++	put32(r + 1, 0);
++	memcpy(r + 5, img, STUB_CHUNK_MAX);
++	(void)req(&s, r, (uint16_t)(5u + STUB_CHUNK_MAX), out, &enter, &entry);
++	s.span_in_use = true;
++	put32(r + 1, STUB_CHUNK_MAX);
++	region[STUB_CHUNK_MAX] = 0x5A;
++	n = req(&s, r, (uint16_t)(5u + 1u), out, &enter, &entry);
++	CHECK(n == 2 && out[0] == DL_ST_REFUSED && out[1] == STUB_REFUSE_IN_USE && region[STUB_CHUNK_MAX] == 0x5A,
++	      "DATA refused while in use, nothing written (%u, %u)", out[0], out[1]);
++	r[0] = STUB_OP_ENTER;
++	put32(r + 1, STUB_MAGIC);
++	n = req(&s, r, 5, out, &enter, &entry);
++	CHECK(n == 2 && out[1] == STUB_REFUSE_IN_USE && !enter, "ENTER refused while in use (%u, %u)", out[0], out[1]);
++	s.span_in_use = false;
++	n = req(&s, r, 5, out, &enter, &entry);
++	CHECK(out[0] == DL_ST_BAD_ARG && !enter, "the dropped transfer stays dropped: ENTER needs a new BEGIN (%u)", out[0]);
++
+ 	test_f4_header();
+ 
+ 	printf("%s: %d checks, %d failures\n", failures ? "FAIL" : "ok", checks, failures);
