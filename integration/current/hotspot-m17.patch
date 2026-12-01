@@ -1,0 +1,3038 @@
+diff --git a/config/features.mk b/config/features.mk
+index aff8b20..2adc5c5 100644
+--- a/config/features.mk
++++ b/config/features.mk
+@@ -342,6 +342,10 @@ $(foreach f,AIR IMBE MBE,$(if $(filter-out undefined,$(origin CONFIG_$(f))),$(er
+ CONFIG_AIR := $(if $(filter y,$(CONFIG_P25) $(CONFIG_NXDN) $(CONFIG_YSF)),y,n)
+ CONFIG_IMBE := $(CONFIG_P25)
+ CONFIG_MBE := $(CONFIG_IMBE)
++# the MMDVM hotspot as an M17 modem for an M17-capable host: the host's coded frames to the air interface and what is
++# heard back as raw frames, no FEC or Codec 2 in the radio (core/hotspot/hotspotM17.c, docs/spec/hotspot-m17.md).
++# Needs HOTSPOT and an air-framed mode (P25, NXDN or YSF); on by default where the M17 channel mode is
++CONFIG_HOTSPOT_M17 ?= $(if $(and $(filter y,$(CONFIG_HOTSPOT)),$(filter y,$(CONFIG_M17)),$(filter y,$(CONFIG_AIR))),y,n)
+ # AES-256 voice encryption of the air modes: a P25 or NXDN channel names a key of the radio's keyring, sends encrypted
+ # and plays calls encrypted with it (core/crypto, docs/spec/air-encryption.md). Needs an air-framed mode. Where the law
+ # forbids encryption (amateur frequencies in most countries) the owner leaves a channel's key off
+@@ -363,7 +367,7 @@ CONFIG_GPS_UTM ?= $(CONFIG_GPS_SKY)
+ 
+ 
+ FEATURES := USB_SERIAL_REQUEST FM SUBTONE TONE_SCAN DMR DMR_PRIVACY DMR_TALKER_ALIAS DMR_GPS DMR_SMS DMR_TMS DMR_ARS DMR_LRRP DMR_SIGNALING DMR_EMERGENCY DMR_ROAMING DMR_TRUNK DMR_TRUNK_TX DMR_TRUNK_SUPL DMR_TRUNK_GW VOICE_CAPTURE DMR_REPLAY DMR_IP_GATEWAY ZONE_SHARE DMR_UDP_COMPRESS NET_TCP NET_KISS NET_HTTP NET_HTTP_GZIP NET_WEBCTL NET_RIGCTL NET_APRSIS NET_USRP MDNS TFTP TFTP_IDDB IDDB_COMPACT DMR_CONTROL_STATION SNMP SFR SFR_DUALPATH_RX SFR_CWID TASK_STACKS \
+-	USB HOSTLINK USB_NETWORK NET_PPP HOTSPOT HOTSPOT_SPLIT DEBUGLINK CPS_OPENFW CPS_FAST VFO VFO_FM VFO_DMR DIAG BACKLIGHT_TEST FONT_XL FONT_AA FONT_BIG LANG_ES LANG_IT LANG_FR LANG_ZH LANG_DEFAULT_ES LANG_DEFAULT_IT LANG_DEFAULT_FR LANG_DEFAULT_ZH UI_COLOR UI_SETTINGS STARTUP_PIN SCAN DUAL_WATCH BEEP DIGITAL_RX_TRIM FM_TX_TONES DTMF \
++	USB HOSTLINK USB_NETWORK NET_PPP HOTSPOT HOTSPOT_SPLIT HOTSPOT_M17 DEBUGLINK CPS_OPENFW CPS_FAST VFO VFO_FM VFO_DMR DIAG BACKLIGHT_TEST FONT_XL FONT_AA FONT_BIG LANG_ES LANG_IT LANG_FR LANG_ZH LANG_DEFAULT_ES LANG_DEFAULT_IT LANG_DEFAULT_FR LANG_DEFAULT_ZH UI_COLOR UI_SETTINGS STARTUP_PIN SCAN DUAL_WATCH BEEP DIGITAL_RX_TRIM FM_TX_TONES DTMF \
+ 	RX_EXT RX_EXT_ON AIR_AES VOX REF_TRIM BATTERY_SAVE VIBRATE GPS AUDIO_PROBE STUB_ENTRY NAND_STORAGE CRASH_LOG CRASH_SCREEN CRASH_REPORT WATCHDOG FAULT_TRACE AM_RX BCAST_FM SPLASH_IMAGE APRS APRS_AFSK APRS_DMR APRS_RX APRS_IGATE GPS_SKY GPS_UTM KEY_ASSIGN CHANNEL_LIST CHANNEL_EDIT ZONE_EDIT CONTACT_EDIT VOLUME_BAR P25 P25_TRUNK P25_DES NXDN NXDN_SCRAMBLER YSF M17 DSTAR AIR_RAW UI_KAWAII MDC1200
+ 
+ # The panel's width in pixels: the display class the board's board.toml names (hardware.gallery = "160x128", the width
+@@ -474,6 +478,7 @@ $(if $(and $(call feature_on,NXDN),$(if $(call feature_on,DMR),,x)),$(error CONF
+ $(if $(and $(call feature_on,NXDN_SCRAMBLER),$(if $(call feature_on,NXDN),,x)),$(error CONFIG_NXDN_SCRAMBLER=y needs CONFIG_NXDN=y))
+ $(if $(and $(call feature_on,YSF),$(if $(call feature_on,DMR),,x)),$(error CONFIG_YSF=y needs CONFIG_DMR=y (its voice is the DMR vocoder's)))
+ $(if $(and $(call feature_on,M17),$(if $(call feature_on,AIR),,x)),$(error CONFIG_M17=y needs CONFIG_P25=y, CONFIG_NXDN=y or CONFIG_YSF=y (the air interface it runs on)))
++$(if $(and $(call feature_on,HOTSPOT_M17),$(if $(and $(call feature_on,HOTSPOT),$(call feature_on,AIR)),,x)),$(error CONFIG_HOTSPOT_M17=y needs CONFIG_HOTSPOT=y and CONFIG_P25=y, CONFIG_NXDN=y or CONFIG_YSF=y (the air interface it runs on)))
+ $(if $(and $(call feature_on,DSTAR),$(if $(call feature_on,IMBE),,x)),$(error CONFIG_DSTAR=y needs CONFIG_IMBE=y))
+ $(if $(and $(call feature_on,AIR_RAW),$(if $(call feature_on,DEBUGLINK),,x)),$(error CONFIG_AIR_RAW=y needs CONFIG_DEBUGLINK=y))
+ ifneq ($(call feature_on,DEBUGLINK),)
+diff --git a/core/config.h b/core/config.h
+index d7a14bd..d7da429 100644
+--- a/core/config.h
++++ b/core/config.h
+@@ -370,6 +370,11 @@
+ #ifndef CONFIG_AIR_AES
+ #define CONFIG_AIR_AES			CONFIG_AIR
+ #endif
++// The MMDVM hotspot as an M17 modem (core/hotspot/hotspotM17.c, docs/spec/hotspot-m17.md): raw M17 frames between an
++// M17-capable host and the air interface, no FEC or voice codec in the radio. Needs HOTSPOT and the air interface
++#ifndef CONFIG_HOTSPOT_M17
++#define CONFIG_HOTSPOT_M17		0
++#endif
+ #ifndef CONFIG_P25_DES
+ #define CONFIG_P25_DES			0
+ #endif
+@@ -608,6 +613,9 @@
+ #if CONFIG_M17 && !CONFIG_AIR
+ #error "CONFIG_M17 needs CONFIG_P25, CONFIG_NXDN or CONFIG_YSF (the air interface it runs on)"
+ #endif
++#if CONFIG_HOTSPOT_M17 && !(CONFIG_HOTSPOT && CONFIG_AIR)
++#error "CONFIG_HOTSPOT_M17 needs CONFIG_HOTSPOT and CONFIG_P25, CONFIG_NXDN or CONFIG_YSF (the air interface it runs on)"
++#endif
+ #if CONFIG_YSF && !CONFIG_DMR
+ #error "CONFIG_YSF needs CONFIG_DMR (its voice is the DMR vocoder's)"
+ #endif
+diff --git a/core/debuglink/debuglink_view.c b/core/debuglink/debuglink_view.c
+index 925fc5c..1ce0c8e 100644
+--- a/core/debuglink/debuglink_view.c
++++ b/core/debuglink/debuglink_view.c
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: MIT
+ // Copyright (c) 2026 The RadioFoundry Authors
++// Copyright (c) 2026 lyra XE1POC (changes)
+ // The radio view as key=value text for GET_VIEW (docs/spec/debuglink.md 3.7). One key per line; keys are stable
+ // (DL_VIEW_VERSION is bumped when one changes meaning or goes away); new keys may appear anywhere in a section.
+ #include "config.h"
+@@ -56,6 +57,9 @@
+ #include "radio/radio_m17.h"
+ #include "m17/m17_voice.h"
+ #endif
++#if CONFIG_HOTSPOT_M17
++#include "hotspot/hotspotM17.h"
++#endif
+ 
+ static const char *state_key(uint8_t s)
+ {
+@@ -639,6 +643,25 @@ static void view_m17(const radio_view_t *v, dl_text_t *t)
+ 	(void)v;
+ 	dl_text(t, "m17.built=0\n");
+ #endif
++#if CONFIG_HOTSPOT_M17
++	// The MMDVM hotspot's M17 mode (docs/spec/hotspot-m17.md 7): holding the radio, and its counters since boot
++	hotspot_m17_stats_t h;
++
++	hotspot_m17_get_stats(&h);
++	dl_text(t, "hsm17.built=1\nhsm17.avail=%u\nhsm17.on=%u\nhsm17.tx=%u\nhsm17.rx=%u\nhsm17.space=%u\n",
++		hotspot_m17_available(), hotspot_m17_on(), hotspot_m17_transmitting(), hotspot_m17_carrier(),
++		hotspot_m17_space());
++	dl_text(t, "hsm17.net_frames=%u\nhsm17.net_refused=%u\nhsm17.tx_keyups=%u\nhsm17.tx_frames=%u\n",
++		(unsigned)h.net_frames, (unsigned)h.net_refused, (unsigned)h.tx_keyups, (unsigned)h.tx_frames);
++	dl_text(t, "hsm17.tx_fill=%u\nhsm17.tx_preambles=%u\nhsm17.rx_frames=%u\nhsm17.rx_flywheel=%u\n",
++		(unsigned)h.tx_fill, (unsigned)h.tx_preambles, (unsigned)h.rx_frames, (unsigned)h.rx_flywheel);
++	dl_text(t, "hsm17.rx_eot=%u\nhsm17.rx_lost=%u\nhsm17.rx_dropped=%u\nhsm17.opens=%u\nhsm17.open_fails=%u\n",
++		(unsigned)h.rx_eot, (unsigned)h.rx_lost, (unsigned)h.rx_dropped, (unsigned)h.opens,
++		(unsigned)h.open_fails);
++	dl_text(t, "hsm17.takes=%u\nhsm17.gives=%u\n", (unsigned)h.takes, (unsigned)h.gives);
++#else
++	dl_text(t, "hsm17.built=0\n");
++#endif
+ }
+ 
+ const char *debuglink_view_name(uint8_t section)
+diff --git a/core/hostlink/hostlink.c b/core/hostlink/hostlink.c
+index 6afb94e..63c0c4e 100644
+--- a/core/hostlink/hostlink.c
++++ b/core/hostlink/hostlink.c
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: MIT
+ // Copyright (c) 2026 The RadioFoundry Authors
++// Copyright (c) 2026 lyra XE1POC (changes)
+ // The host link task (see hostlink.h)
+ #include "config.h"
+ #include "hostlink/hostlink.h"
+@@ -14,6 +15,9 @@
+ #if CONFIG_HOTSPOT_SPLIT
+ #include "hotspot/hotspotSplit.h"
+ #endif
++#if CONFIG_HOTSPOT_M17
++#include "hotspot/hotspotM17.h"
++#endif
+ #endif
+ #if CONFIG_DEBUGLINK
+ #include "debuglink/debuglink.h"
+@@ -488,6 +492,9 @@ static void hostlink_task(void *arg)
+ #endif
+ #if CONFIG_HOTSPOT_SPLIT
+ 	hotspot_split_init();		// after the SFR's: the priority extension (docs/spec/split-duplex.md)
++#endif
++#if CONFIG_HOTSPOT_M17
++	hotspot_m17_init(board.air, mmdvm_send);	// M17 on the air interface (docs/spec/hotspot-m17.md)
+ #endif
+ 	mmdvm_framer_reset(&framer);
+ #endif
+diff --git a/core/hotspot/hotspot.c b/core/hotspot/hotspot.c
+index 46bb3d0..60cbfc9 100644
+--- a/core/hotspot/hotspot.c
++++ b/core/hotspot/hotspot.c
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: MIT
+ // Copyright (c) 2026 The RadioFoundry Authors
++// Copyright (c) 2026 lyra XE1POC (changes)
+ // The simplex DMR hotspot engine (see hotspot.h)
+ #include <string.h>
+ #include "hotspot/hotspot.h"
+@@ -64,7 +65,18 @@ static uint8_t enq_lc[LC_LEN];
+ static uint8_t enq_index;		// last voice burst index queued
+ static uint8_t cur_lc[LC_LEN];		// the call on air
+ // Not in CCM RAM with the other big buffers: the data service's bursts (one transmission's worth) took the room there
++#if CONFIG_HOTSPOT_M17
++// Lent to the M17 mode while it holds the radio (hotspot_dmr_release): the simplex engine is idle then. Aligned for
++// the structures it lays out there
++static union {
++	dmrBurst_t b[DMR_DATA_MAX_BURSTS];
++	uint64_t align;
++} data_mem;
++#define data_store	(data_mem.b)
++_Static_assert(sizeof(data_mem) >= HOTSPOT_DMR_LEND_BYTES, "the M17 mode's memory no longer fits the data list");
++#else
+ static dmrBurst_t data_store[DMR_DATA_MAX_BURSTS];
++#endif
+ static const dmrBurst_t *data_list;
+ static int data_count, data_next;
+ static bool data_done;
+@@ -90,16 +102,30 @@ static hotspot_stats_t stats;
+ 
+ static const hotspot_alt_t *alt;	// another mode on the modem (the SFR), when built in
+ 
++#if CONFIG_HOTSPOT_M17
++static const hotspot_alt_t *alt_m17;	// the M17 mode, on the air interface instead of the modem (hotspotM17.c)
++static bool dmr_held;			// ... holds the radio: the DMR modem is stopped, data_store is lent
++#endif
++
++#if CONFIG_HOTSPOT_SPLIT || CONFIG_HOTSPOT_M17
+ #if CONFIG_HOTSPOT_SPLIT
+ static const hotspot_alt_t *alt_prio;	// ... and one ahead of it (the split duplex roles)
+ static uint8_t power_cap = 255;		// the split duplex TX half's cap on the RF level
++#endif
+ 
+-// The other mode active now, the priority one first
++// The other mode active now: the M17 mode while it holds the radio, then a split role, then the SFR
+ static const hotspot_alt_t *alt_cur(void)
+ {
++#if CONFIG_HOTSPOT_M17
++	if (running && (alt_m17 != NULL) && dmr_held) {
++		return alt_m17;
++	}
++#endif
++#if CONFIG_HOTSPOT_SPLIT
+ 	if (running && (alt_prio != NULL) && alt_prio->active()) {
+ 		return alt_prio;
+ 	}
++#endif
+ 	return alt;
+ }
+ 
+@@ -109,14 +135,18 @@ static bool alt_on(void)
+ 
+ 	return (a != NULL) && running && a->active();
+ }
++#define ALT		(alt_cur())
+ 
++#if CONFIG_HOTSPOT_SPLIT
+ static uint8_t level_capped(uint8_t level)
+ {
+ 	return (level < power_cap) ? level : power_cap;
+ }
+-#define ALT		(alt_cur())
+ #define LEVEL(l)	(level_capped(l))
+ #else
++#define LEVEL(l)	(l)
++#endif
++#else
+ static bool alt_on(void)
+ {
+ 	return (alt != NULL) && running && alt->active();
+@@ -313,7 +343,9 @@ void hotspot_set_power_cap(uint8_t cap)
+ 		radio->set_power(level_capped(rf_level));
+ 	}
+ }
++#endif
+ 
++#if CONFIG_HOTSPOT_SPLIT || CONFIG_HOTSPOT_M17
+ bool hotspot_rssi_byte(int16_t rssi_dbm, uint8_t *raw)
+ {
+ 	return rssi_raw(rssi_dbm, raw);
+@@ -429,6 +461,62 @@ void hotspot_alt_takeover(void)
+ 	reset_all();
+ }
+ 
++#if CONFIG_HOTSPOT_M17
++static dmr_config_t modem_config(void);
++
++void hotspot_set_alt_m17(const hotspot_alt_t *a)
++{
++	alt_m17 = a;
++}
++
++void *hotspot_dmr_release(void)
++{
++	if (!running) {
++		return NULL;
++	}
++	if (!dmr_held) {
++		if ((tx_state != TX_IDLE) || (ring_count > 0) || hotspotDataIsBusy() || modem->is_transmitting()) {
++			return NULL;	// what the host sent for DMR goes out first
++		}
++		if ((alt != NULL) && alt->active()) {
++			alt->stopped();
++		}
++		if (hotspotUplinkCallOpen(&up)) {
++			send_lost();
++		}
++		reset_all();
++		modem->stop();
++		dmr_held = true;
++		changed();
++	}
++	return data_store;
++}
++
++void hotspot_dmr_resume(void)
++{
++	if (!dmr_held) {
++		return;
++	}
++	if (running) {
++		dmr_config_t c = modem_config();
++
++		if (!modem->start(&c, hotspot_modem_event, NULL)) {
++			return;		// held still: the M17 mode asks again on its next poll
++		}
++		modem->rx_lock_slot(0);
++		modem->set_cc_filter((int8_t)cc);
++	}
++	dmr_held = false;
++	reset_all();		// the data list starts empty (it was the M17 mode's memory)
++	changed();
++}
++
++bool hotspot_dmr_held(void)
++{
++	return dmr_held;
++}
++#endif
++
+ void hotspot_init(const hal_dmr_modem_t *m, hotspot_send_fn send)
+ {
+ 	modem = m;
+@@ -443,6 +531,9 @@ void hotspot_init(const hal_dmr_modem_t *m, hotspot_send_fn send)
+ #endif
+ 	enter_tried = false;
+ 	uplink_on = true;
++#if CONFIG_HOTSPOT_M17
++	dmr_held = false;
++#endif
+ 	memset(&stats, 0, sizeof(stats));
+ 	memset(&view, 0, sizeof(view));
+ 	reset_all();
+@@ -506,6 +597,12 @@ void hotspot_stop(void)
+ 	if (!running) {
+ 		return;
+ 	}
++#if CONFIG_HOTSPOT_M17
++	if (alt_m17 != NULL) {
++		alt_m17->stopped();	// its air session closes before the modem and the radio go back
++	}
++	dmr_held = false;
++#endif
+ #if CONFIG_HOTSPOT_SPLIT
+ 	if (alt_prio != NULL) {
+ 		alt_prio->stopped();
+@@ -551,6 +648,11 @@ bool hotspot_set_freq(uint32_t rx, uint32_t tx, uint8_t level)
+ {
+ 	if (running) {
+ 		// A retune drops what is in flight (docs/spec/gotchas.md 8.6: the host waits for idle first)
++#if CONFIG_HOTSPOT_M17
++		if (alt_m17 != NULL) {
++			alt_m17->stopped();	// its call heard ends (M17_LOST) and its session reopens after the retune
++		}
++#endif
+ #if CONFIG_HOTSPOT_SPLIT
+ 		if (alt_prio != NULL) {
+ 			alt_prio->stopped();	// a split role stays: its slot clock restarts (a new epoch)
+@@ -1092,6 +1194,16 @@ void hotspot_poll(uint32_t now_ms)
+ 		handle_event(&events[ev_out], now_ms);
+ 		ev_out = (uint8_t)((ev_out + 1) % EVENT_QUEUE);
+ 	}
++#if CONFIG_HOTSPOT_M17
++	if (alt_m17 != NULL) {
++		alt_m17->poll(now_ms);	// takes the radio from the DMR modem, or gives it back
++		if (dmr_held) {
++			view.transmitting = hotspot_transmitting();
++			view.receiving = hotspot_carrier();
++			return;
++		}
++	}
++#endif
+ #if CONFIG_HOTSPOT_SPLIT
+ 	if (alt_prio != NULL) {
+ 		alt_prio->poll(now_ms);
+diff --git a/core/hotspot/hotspot.h b/core/hotspot/hotspot.h
+index ae4bd66..ec776b5 100644
+--- a/core/hotspot/hotspot.h
++++ b/core/hotspot/hotspot.h
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: MIT
+ // Copyright (c) 2026 The RadioFoundry Authors
++// Copyright (c) 2026 lyra XE1POC (changes)
+ // The simplex DMR hotspot engine: between the MMDVM host's 33-byte DMR frames and the DMR modem (hal_dmr_modem.h).
+ //
+ //   host -> RF   DMR_DATA2 frames are typed from the burst itself (docs/spec/gotchas.md 8.2), voice is buffered and
+@@ -124,11 +125,31 @@ void hotspot_set_alt(const hotspot_alt_t *alt);
+ // A second other mode ahead of the first (the split duplex roles, core/hotspot/hotspotSplit.c): while it is active it
+ // gets everything above, and the first is stopped and not polled
+ void hotspot_set_alt_priority(const hotspot_alt_t *alt);
+-// The second RSSI byte after an uplink burst (the AT1846S raw scale, docs/spec/mmdvm-protocol.md 5.4); false: unknown
+-bool hotspot_rssi_byte(int16_t rssi_dbm, uint8_t *raw);
+ // A cap on SET_FREQ's RF level (the split duplex TX half's power cap); 0 or 255: none
+ void hotspot_set_power_cap(uint8_t cap);
+ #endif
++#if CONFIG_HOTSPOT_SPLIT || CONFIG_HOTSPOT_M17
++// The second RSSI byte after an uplink burst (the AT1846S raw scale, docs/spec/mmdvm-protocol.md 5.4); false: unknown
++bool hotspot_rssi_byte(int16_t rssi_dbm, uint8_t *raw);
++#endif
++#if CONFIG_HOTSPOT_M17
++// The M17 mode (core/hotspot/hotspotM17.c), ahead of the others: it runs on the air interface instead of the modem.
++// While it holds the radio (hotspot_dmr_release to hotspot_dmr_resume, or hotspot_stop) it is the other mode above:
++// it gets the host's DMR frames (to refuse), DMR_ABORT and SET_MODE idle, and gives the TX flag. Its poll() runs on
++// every hotspot_poll(), holding or not (it decides when to take the radio). stopped(): the hotspot stops or retunes;
++// its air session closes (and opens again after a retune while it still holds the radio)
++void hotspot_set_alt_m17(const hotspot_alt_t *alt);
++// The M17 mode takes the radio: the simplex engine drops what it has (an uplink call gets its DMR_LOST2), the SFR
++// and the DMR modem stop. Returns the engine's data list memory (HOTSPOT_DMR_LEND_BYTES, aligned for any type), the
++// M17 mode's until it gives the radio back; the same memory when it holds the radio already. NULL when the hotspot
++// doesn't run or DMR traffic is still going out (asked again later)
++void *hotspot_dmr_release(void);
++// ... and gives it back: the DMR modem started again as hotspot_start starts it (refused: still held, asked again on
++// the M17 mode's next poll)
++void hotspot_dmr_resume(void);
++bool hotspot_dmr_held(void);
++#define HOTSPOT_DMR_LEND_BYTES	1728	// the data list: DMR_DATA_MAX_BURSTS bursts of 27 bytes
++#endif
+ bool hotspot_alt_active(void);
+ // A DMR_DATA1 / DMR_DATA2 frame while the other mode is active: 0 if taken, else the MMDVM NAK reason
+ uint8_t hotspot_alt_net_frame(uint8_t command, uint8_t control, const uint8_t *frame, uint32_t now_ms);
+diff --git a/core/hotspot/hotspotM17.c b/core/hotspot/hotspotM17.c
+new file mode 100644
+index 0000000..d9435f6
+--- /dev/null
++++ b/core/hotspot/hotspotM17.c
+@@ -0,0 +1,625 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// Copyright (c) 2026 lyra XE1POC
++// The MMDVM hotspot's M17 mode (see hotspotM17.h, docs/spec/hotspot-m17.md)
++#include "config.h"
++#if CONFIG_HOTSPOT_M17	// the whole file
++#include <string.h>
++#include "hotspot/hotspotM17.h"
++#include "hotspot/mmdvm.h"
++#include "m17/m17_engine.h"	// M17_AIR_PROFILE_PHY: the physical layer M17 channels use
++#include "m17/m17_frame.h"
++#include "../../hal/hal_radio.h"
++
++#define UPQ		4	// received frames waiting for the host link task (160 ms of air; it polls every 5 ms)
++#define OPEN_RETRY_MS	200	// the provider refused a session: asked again this often
++#define UP_PAYLOAD	(1 + HOTSPOT_M17_FRAME_BYTES + 2)	// sync flag, the frame, the RSSI
++
++_Static_assert((HOTSPOT_M17_RING & (HOTSPOT_M17_RING - 1)) == 0 && HOTSPOT_M17_RING <= 128,
++	       "the ring's free-running byte indexes need a power of two");
++_Static_assert(HOTSPOT_M17_FRAME_BYTES == M17_FRAME_BYTES && MMDVM_M17_FRAME_LEN == M17_FRAME_BYTES,
++	       "an MMDVM M17 frame is one air frame");
++
++enum { SYNC_STREAM, SYNC_LSF, SYNC_PACKET, SYNC_EOT };
++
++static uint16_t rx_head(const air_frame_t *f, void *ctx);
++static void rx_frame(const air_frame_t *f, void *ctx);
++static void rx_lost(void *ctx);
++
++// M17's profile with every sync burst a transmission carries. The LSF burst counts only behind the preamble's last
++// eight symbols (an LSF always follows a preamble; eight symbols alone turn up in payload and noise). The hook takes
++// what the framer locks to: syncs are all the radio checks, the host decodes the frames
++static const air_mode_t mode = {
++	.name = "M17 MMDVM",
++	.profile = {
++		M17_AIR_PROFILE_PHY,
++		.nsyncs = 4,
++		.sync = {
++			{ .id = SYNC_STREAM, .nsyms = 8, .max_errs = 1, .flags = AIR_SYNC_PERIODIC, .frame_at = 0,
++			  .syms = { 0xFF, 0x5D } },
++			{ .id = SYNC_LSF, .nsyms = 16, .max_errs = 2, .flags = AIR_SYNC_START_ONLY, .frame_at = 8,
++			  .syms = { M17_PREAMBLE_BYTE, M17_PREAMBLE_BYTE, 0x55, 0xF7 } },
++			{ .id = SYNC_PACKET, .nsyms = 8, .max_errs = 1, .flags = AIR_SYNC_PERIODIC, .frame_at = 0,
++			  .syms = { 0x75, 0xFF } },
++			{ .id = SYNC_EOT, .nsyms = 8, .max_errs = 1, .flags = AIR_SYNC_PERIODIC, .frame_at = 0,
++			  .syms = { 0x55, 0x5D } },
++		},
++	},
++	.frame_syms = M17_FRAME_SYMS,
++	.head_syms = M17_SYNC_SYMS,	// the sync burst is all the hook looks at
++	.lost_frames = 3,		// two frames without a sync still go up, the third time is M17_LOST
++	.head = rx_head,
++	.rx_frame = rx_frame,
++	.rx_lost = rx_lost,
++};
++const air_mode_t *const hotspot_m17_air_mode = &mode;
++
++typedef struct {
++	uint8_t cmd;			// MMDVM_M17_*
++	uint8_t len;			// payload bytes
++	uint8_t payload[UP_PAYLOAD];
++} up_t;
++
++// Everything that is the mode's only while it holds the radio: in the simplex engine's data list memory
++// (hotspot_dmr_release), so the mode costs no RAM of its own beyond a few words
++typedef struct {
++	air_session_t s;
++	uint8_t frame[M17_FRAME_BYTES];				// the framer's frame buffer (hard decisions only)
++	uint8_t ring[HOTSPOT_M17_RING][M17_FRAME_BYTES];	// host frames for the air
++	up_t up[UPQ];						// received frames for the host
++	volatile uint8_t ring_in, ring_out;			// free running: host link task / the feed
++	volatile uint8_t up_in, up_out;				// free running: provider's task / host link task
++	// Transmit: the owner's task while priming, then the provider's
++	uint8_t tx[M17_FRAME_BYTES];
++	uint16_t tx_pos;		// next symbol of tx; M17_FRAME_SYMS: a new frame is due
++	uint8_t idle_run;		// preamble frames in a row because the ring was empty
++	bool prev_pre, prev_eot;	// the frame queued last was a preamble, an EoT
++	volatile bool flush;		// drop the ring and end at the next frame boundary
++	// Receive: the provider's task
++	volatile bool locked;		// the hook took a frame since the last loss
++	bool eot;			// the loss is an EoT burst
++	uint8_t last_cmd;		// command of the last frame sent up
++} mem_t;
++_Static_assert(sizeof(mem_t) <= HOTSPOT_DMR_LEND_BYTES, "the M17 mode no longer fits the simplex engine's data list");
++
++static const hal_air_t *air;
++static hotspot_send_fn send_up;
++static mem_t *mem;			// while it holds the radio (and mine says it is set up for this hold)
++static bool mine;
++static bool want, open;
++static volatile bool uplink_on = true;
++static volatile bool rx_overflow;
++static bool tx_overflow;
++static uint32_t first_ms;		// the first frame of a transmission to come was queued
++static uint32_t open_ms, now_cache;
++static bool open_tried;
++static hotspot_m17_stats_t stats;
++
++static uint8_t ring_count(const mem_t *m)
++{
++	return (uint8_t)(m->ring_in - m->ring_out);
++}
++
++static bool is_sync(const uint8_t *f, uint16_t sync)
++{
++	return f[0] == (uint8_t)(sync >> 8) && f[1] == (uint8_t)sync;
++}
++
++static bool is_preamble(const uint8_t *f)
++{
++	return f[0] == M17_PREAMBLE_BYTE && f[1] == M17_PREAMBLE_BYTE;
++}
++
++// mem is valid only while hotspot.c says the radio is held: hotspot_stop gives it back behind our back
++static mem_t *held(void)
++{
++	if (!hotspot_dmr_held()) {
++		mine = false;
++		open = false;
++		mem = NULL;
++	}
++	return mine ? mem : NULL;
++}
++
++// ---- Receive (provider's task) ----
++
++static void up_push(mem_t *m, uint8_t cmd, uint8_t flag, const uint8_t *frame, int16_t rssi_dbm)
++{
++	uint8_t in = m->up_in;
++	uint8_t raw;
++
++	if (!uplink_on) {
++		return;
++	}
++	if ((uint8_t)(in - m->up_out) >= UPQ) {
++		rx_overflow = true;
++		stats.rx_dropped++;
++		return;
++	}
++	up_t *u = &m->up[in % UPQ];
++
++	u->cmd = cmd;
++	u->len = 0;
++	if (frame != NULL) {
++		u->payload[0] = flag;
++		memcpy(u->payload + 1, frame, M17_FRAME_BYTES);
++		u->len = 1 + M17_FRAME_BYTES;
++		if (hotspot_rssi_byte(rssi_dbm, &raw)) {
++			u->payload[u->len++] = 0;	// the RSSI after the frame, big endian (as after a DMR burst)
++			u->payload[u->len++] = raw;
++		}
++	}
++	__sync_synchronize();	// the entry is complete before the index says so
++	m->up_in = (uint8_t)(in + 1);
++}
++
++// Searching, only a clean LSF, stream or packet sync starts a frame, never the EoT burst (one symbol off is allowed
++// in the LSF pattern, eight of whose sixteen are the preamble's). Locked, every frame goes up, sync or not, until
++// the framer gives up (lost_frames) or the EoT burst comes where the next sync is due
++static uint16_t rx_head(const air_frame_t *f, void *ctx)
++{
++	mem_t *m = ctx;
++	bool sync = (f->flags & AIR_FRAME_NO_SYNC) == 0;
++
++	if (!m->locked) {
++		if (!sync || f->sync_id == SYNC_EOT || f->sync_errs > (f->sync_id == SYNC_LSF ? 1u : 0u)) {
++			return 0;
++		}
++	} else if (sync && f->sync_id == SYNC_EOT) {
++		m->eot = true;		// the framer drops the lock: rx_lost sends M17_EOT, not M17_LOST
++		return 0;
++	}
++	m->locked = true;
++	return M17_FRAME_SYMS;
++}
++
++// A whole frame from its sync: up by the sync burst that started it. One without a sync keeps the last command, but
++// after an LSF it is taken for a stream frame (what follows an LSF in voice, the common case)
++static void rx_frame(const air_frame_t *f, void *ctx)
++{
++	mem_t *m = ctx;
++	bool sync = (f->flags & AIR_FRAME_NO_SYNC) == 0;
++	uint8_t cmd;
++
++	if (f->nsyms != M17_FRAME_SYMS || f->offset != 0) {
++		return;
++	}
++	if (!sync) {
++		cmd = (m->last_cmd == MMDVM_M17_LINK_SETUP) ? MMDVM_M17_STREAM : m->last_cmd;
++		stats.rx_flywheel++;
++	} else if (f->sync_id == SYNC_LSF) {
++		cmd = MMDVM_M17_LINK_SETUP;
++	} else if (f->sync_id == SYNC_PACKET) {
++		cmd = MMDVM_M17_PACKET;
++	} else {
++		cmd = MMDVM_M17_STREAM;
++	}
++	m->last_cmd = cmd;
++	stats.rx_frames++;
++	up_push(m, cmd, sync ? 1 : 0, f->hard, f->rssi_dbm);
++}
++
++static void rx_lost(void *ctx)
++{
++	mem_t *m = ctx;
++	bool eot = m->eot;
++
++	m->eot = false;
++	m->locked = false;
++	m->last_cmd = MMDVM_M17_STREAM;
++	if (eot) {
++		stats.rx_eot++;
++	} else {
++		stats.rx_lost++;
++	}
++	up_push(m, eot ? MMDVM_M17_EOT : MMDVM_M17_LOST, 0, NULL, 0);
++}
++
++// ---- Transmit ----
++
++// The provider's queue has room (air_session.h): the host's frames as they are, back to back. Two things are the
++// radio's own: a preamble frame ahead of an LSF that doesn't follow one (a call behind another without unkeying;
++// receivers find an LSF behind the preamble), and, with the ring empty mid-transmission, preamble frames for as long
++// as the air can spare, up to HOTSPOT_M17_HANG_FRAMES, before the transmission ends (a late network frame doesn't
++// unkey it). The EoT frame with nothing behind it ends the transmission at once
++static void tx_fill(void *ctx)
++{
++	mem_t *m = ctx;
++	uint16_t lead = (uint16_t)(((uint32_t)air->tx_lead_ms * mode.profile.sym_rate) / 1000u + air->tx_chunk_syms);
++
++	for (;;) {
++		if (m->tx_pos >= M17_FRAME_SYMS) {
++			if (m->flush) {
++				m->ring_out = m->ring_in;
++				m->flush = false;
++				air_session_tx_finish(&m->s);
++				return;
++			}
++			if (ring_count(m) > 0) {
++				const uint8_t *f = m->ring[m->ring_out % HOTSPOT_M17_RING];
++
++				if (is_sync(f, M17_SYNC_LSF) && !m->prev_pre) {
++					memset(m->tx, M17_PREAMBLE_BYTE, sizeof(m->tx));
++					m->prev_pre = true;
++					stats.tx_preambles++;
++				} else {
++					memcpy(m->tx, f, sizeof(m->tx));
++					__sync_synchronize();	// copied before the slot is the host's again
++					m->ring_out++;
++					m->prev_pre = is_preamble(f);
++					m->prev_eot = is_sync(f, M17_SYNC_EOT);
++					m->idle_run = 0;
++					stats.tx_frames++;
++				}
++			} else if (m->prev_eot) {
++				air_session_tx_finish(&m->s);
++				return;
++			} else if (air_session_tx_state(&m->s) == AIR_TX_PRIMING || air_session_tx_queued(&m->s) >= lead) {
++				return;		// the next frame may still come in time
++			} else if (m->idle_run >= HOTSPOT_M17_HANG_FRAMES) {
++				air_session_tx_finish(&m->s);
++				return;
++			} else {
++				memset(m->tx, M17_PREAMBLE_BYTE, sizeof(m->tx));
++				m->prev_pre = true;
++				m->idle_run++;
++				stats.tx_fill++;
++			}
++			m->tx_pos = 0;
++		}
++		uint16_t n = air_session_tx_space(&m->s);
++
++		if (n == 0) {
++			return;
++		}
++		if (n > M17_FRAME_SYMS - m->tx_pos) {
++			n = (uint16_t)(M17_FRAME_SYMS - m->tx_pos);
++		}
++		if (!air_session_tx(&m->s, m->tx, m->tx_pos, n)) {
++			return;
++		}
++		m->tx_pos = (uint16_t)(m->tx_pos + n);
++	}
++}
++
++static const air_session_ops_t session_ops = { .tx_fill = tx_fill, .tx_done = NULL, .rx_chunk = NULL };
++
++static bool ring_has_eot(const mem_t *m)
++{
++	for (uint8_t i = m->ring_out; i != m->ring_in; i++) {
++		if (is_sync(m->ring[i % HOTSPOT_M17_RING], M17_SYNC_EOT)) {
++			return true;
++		}
++	}
++	return false;
++}
++
++// Owner's task, every poll: the end of a transmission, the start of the next. A transmission keys up once enough is
++// buffered to ride out the network's jitter: HOTSPOT_M17_PREBUFFER frames, its EoT, or HOTSPOT_M17_PREBUFFER_MS
++static void tx_service(mem_t *m, uint32_t now_ms)
++{
++	air_tx_state_t st = air_session_tx_state(&m->s);
++
++	if (st == AIR_TX_DONE) {
++		air_session_tx_clear(&m->s);	// the radio core keeps the hotspot's keying armed: nothing to switch off
++		st = AIR_TX_IDLE;
++		first_ms = now_ms;		// frames already behind it wait their prebuffer again
++	}
++	if (st != AIR_TX_IDLE) {
++		return;
++	}
++	if (m->flush) {
++		m->ring_out = m->ring_in;	// nothing feeds from the ring now
++		m->flush = false;
++	}
++	uint8_t n = ring_count(m);
++
++	if (n == 0 || ((n < HOTSPOT_M17_PREBUFFER) && !ring_has_eot(m) && ((now_ms - first_ms) < HOTSPOT_M17_PREBUFFER_MS))) {
++		return;
++	}
++	m->tx_pos = M17_FRAME_SYMS;
++	m->idle_run = 0;
++	m->prev_pre = true;		// the key-up preamble
++	m->prev_eot = false;
++	m->flush = false;
++	air_session_tx_preamble(&m->s, M17_PREAMBLE_BYTE, HOTSPOT_M17_PREAMBLE_MS);
++	if (!air_session_tx_prime(&m->s)) {
++		if (air_session_tx_state(&m->s) == AIR_TX_IDLE) {
++			m->ring_out = m->ring_in;	// the provider can't transmit this profile: nothing will go out
++		} else {
++			air_session_tx_abort(&m->s);	// AIR_TX_DONE follows
++		}
++		return;
++	}
++	stats.tx_keyups++;
++	air_session_tx_go(&m->s);	// (false: AIR_TX_DONE already, cleared on the next poll)
++}
++
++// ---- Holding the radio ----
++
++static mem_t *take(void)
++{
++	mem_t *m = held();
++
++	if (m != NULL) {
++		return m;
++	}
++	if (!want || air == NULL) {
++		return NULL;
++	}
++	void *p = hotspot_dmr_release();
++
++	if (p == NULL) {
++		return NULL;
++	}
++	mem = p;
++	memset(mem, 0, sizeof(*mem));
++	mem->last_cmd = MMDVM_M17_STREAM;
++	mine = true;
++	open = false;
++	open_tried = false;
++	stats.takes++;
++	return mem;
++}
++
++static void session_open(mem_t *m, uint32_t now_ms)
++{
++	if (open || (open_tried && ((now_ms - open_ms) < OPEN_RETRY_MS))) {
++		return;
++	}
++	m->locked = false;
++	m->eot = false;
++	m->last_cmd = MMDVM_M17_STREAM;
++	m->up_in = m->up_out = 0;
++	if (air_session_open(&m->s, air, &mode, m, m->frame, NULL, M17_FRAME_SYMS, &session_ops, m)) {
++		open = true;
++		open_tried = false;
++		stats.opens++;
++	} else {
++		open_tried = true;
++		open_ms = now_ms;
++		stats.open_fails++;
++	}
++}
++
++// The session closes; a call being heard ends for the host here (M17_LOST), and nothing heard before goes up after
++static void session_close(mem_t *m)
++{
++	if (!open) {
++		return;
++	}
++	bool call = m->locked;
++
++	air_session_close(&m->s);
++	open = false;
++	m->up_out = m->up_in;
++	if (call && uplink_on) {
++		send_up(MMDVM_M17_LOST, NULL, 0);
++		stats.rx_lost++;
++	}
++	m->locked = false;
++}
++
++static void up_drain(mem_t *m)
++{
++	while (m->up_out != m->up_in) {
++		__sync_synchronize();
++		const up_t *u = &m->up[m->up_out % UPQ];
++
++		send_up(u->cmd, u->payload, u->len);
++		m->up_out = (uint8_t)(m->up_out + 1);
++	}
++}
++
++// Back to DMR once nothing is left to send
++static void give(mem_t *m, uint32_t now_ms)
++{
++	if (open && (ring_count(m) > 0 || air_session_tx_state(&m->s) != AIR_TX_IDLE)) {
++		m->flush = true;	// SET_MODE idle has come: what is on air ends after its frame
++		tx_service(m, now_ms);
++		return;
++	}
++	session_close(m);
++	hotspot_dmr_resume();
++	if (!hotspot_dmr_held()) {
++		mine = false;
++		mem = NULL;
++		stats.gives++;
++	}
++}
++
++static void poll(uint32_t now_ms)
++{
++	mem_t *m = held();
++
++	now_cache = now_ms;
++	if (m != NULL && open) {
++		up_drain(m);
++	}
++	if (!want || !hotspot_running()) {
++		if (m != NULL) {
++			give(m, now_ms);
++		}
++		return;
++	}
++	m = take();
++	if (m == NULL) {
++		return;		// DMR still sending: asked again on the next poll
++	}
++	session_open(m, now_ms);
++	if (open) {
++		tx_service(m, now_ms);
++	}
++}
++
++// ---- hotspot.c's other mode ----
++
++static bool alt_active(void)
++{
++	return held() != NULL;
++}
++
++static void alt_event(uint8_t kind, const dmr_burst_t *burst, uint32_t now_ms)
++{
++	(void)kind;
++	(void)burst;
++	(void)now_ms;		// the DMR modem is stopped: what it queued before is dropped
++}
++
++static uint8_t alt_net_frame(uint8_t command, uint8_t control, const uint8_t *frame, uint32_t now_ms)
++{
++	(void)command;
++	(void)control;
++	(void)frame;
++	(void)now_ms;
++	return MMDVM_NAK_WRONG_MODE;	// DMR frames while M17 holds the radio
++}
++
++static void alt_stopped(void)
++{
++	mem_t *m = held();
++
++	if (m == NULL) {
++		return;
++	}
++	session_close(m);
++	m->ring_out = m->ring_in;
++	m->flush = false;
++}
++
++static const hotspot_alt_t alt = {
++	.active = alt_active, .poll = poll, .event = alt_event, .net_frame = alt_net_frame,
++	.net_abort = hotspot_m17_net_idle, .transmitting = hotspot_m17_transmitting, .stopped = alt_stopped,
++};
++
++// ---- Public ----
++
++static uint32_t fit(void)
++{
++	return air != NULL ? air_session_fit(air, &mode) : 0;
++}
++
++void hotspot_m17_init(const hal_air_t *a, hotspot_send_fn send)
++{
++	air = a;
++	send_up = send;
++	mem = NULL;
++	mine = false;
++	want = false;
++	open = false;
++	uplink_on = true;
++	rx_overflow = false;
++	tx_overflow = false;
++	memset(&stats, 0, sizeof(stats));
++	hotspot_set_alt_m17(&alt);
++}
++
++bool hotspot_m17_available(void)
++{
++	uint32_t f = fit();
++
++	return (f & AIR_FIT_RX) && (f & AIR_FIT_TX);
++}
++
++void hotspot_m17_want(bool on)
++{
++	want = on && hotspot_m17_available();
++	if (want && hotspot_running()) {
++		mem_t *m = take();	// at once: the host's first frame follows within 10 ms
++
++		if (m != NULL) {
++			session_open(m, now_cache);
++		}
++	}
++}
++
++bool hotspot_m17_on(void)
++{
++	return held() != NULL;
++}
++
++void hotspot_m17_set_uplink(bool on)
++{
++	uplink_on = on;
++}
++
++uint8_t hotspot_m17_net_frame(const uint8_t *frame, uint32_t now_ms)
++{
++	mem_t *m = take();
++
++	now_cache = now_ms;
++	if (m == NULL) {
++		return MMDVM_NAK_WRONG_MODE;
++	}
++	if (ring_count(m) >= HOTSPOT_M17_RING) {
++		tx_overflow = true;
++		stats.net_refused++;
++		return MMDVM_NAK_FULL;
++	}
++	if (ring_count(m) == 0 && (!open || air_session_tx_state(&m->s) == AIR_TX_IDLE)) {
++		first_ms = now_ms;
++	}
++	memcpy(m->ring[m->ring_in % HOTSPOT_M17_RING], frame, M17_FRAME_BYTES);
++	__sync_synchronize();	// the frame is in before the index says so
++	m->ring_in = (uint8_t)(m->ring_in + 1);
++	stats.net_frames++;
++	return 0;
++}
++
++void hotspot_m17_net_idle(void)
++{
++	mem_t *m = held();
++
++	if (m == NULL) {
++		return;
++	}
++	if (!open || air_session_tx_state(&m->s) == AIR_TX_IDLE) {
++		m->ring_out = m->ring_in;	// nothing on air: no feed runs
++	} else {
++		m->flush = true;		// the feed drops the rest and ends after the frame on air
++	}
++}
++
++uint8_t hotspot_m17_space(void)
++{
++	mem_t *m = held();
++	int s = HOTSPOT_M17_RING - (m != NULL ? ring_count(m) : 0) - HOTSPOT_M17_SPACE_MARGIN;
++
++	return (uint8_t)(s < 0 ? 0 : s);
++}
++
++bool hotspot_m17_transmitting(void)
++{
++	mem_t *m = held();
++
++	return m != NULL && (ring_count(m) > 0 || (open && air_session_tx_state(&m->s) != AIR_TX_IDLE));
++}
++
++bool hotspot_m17_carrier(void)
++{
++	mem_t *m = held();
++
++	return m != NULL && open && m->locked;
++}
++
++bool hotspot_m17_rx_overflow(void)
++{
++	bool o = rx_overflow;
++
++	rx_overflow = false;
++	return o;
++}
++
++bool hotspot_m17_tx_overflow(void)
++{
++	bool o = tx_overflow;
++
++	tx_overflow = false;
++	return o;
++}
++
++void hotspot_m17_get_stats(hotspot_m17_stats_t *s)
++{
++	*s = stats;
++}
++
++#endif	// CONFIG_HOTSPOT_M17
+diff --git a/core/hotspot/hotspotM17.h b/core/hotspot/hotspotM17.h
+new file mode 100644
+index 0000000..8e53276
+--- /dev/null
++++ b/core/hotspot/hotspotM17.h
+@@ -0,0 +1,77 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// Copyright (c) 2026 lyra XE1POC
++// The MMDVM hotspot's M17 mode (CONFIG_HOTSPOT_M17, docs/spec/hotspot-m17.md): the radio as an M17 modem for an
++// M17-capable MMDVM host. The host does all the coding: each frame it writes (M17_LINK_SETUP, M17_STREAM, M17_PACKET,
++// M17_EOT) is 48 bytes of on-air bits, sync word first, which go out as 4FSK symbols after a short preamble. What the
++// receiver hears goes up the same way: 384 hard-decided bits from a sync word, sent by the sync word's type, with a
++// flywheel over two missed syncs, then M17_LOST; an EoT sync sends M17_EOT. No FEC, no voice codec in the radio.
++//
++// It runs on the board's air interface provider (hal_air.h) through an air session (core/air), with M17's physical
++// layer from core/m17 (m17_air_mode's profile) and its own sync list and hooks. While it holds the radio the DMR
++// modem is stopped (hotspot.c's hotspot_dmr_release) and hotspot.c's simplex engine stays idle; the radio core keeps
++// the hotspot's keying armed as for DMR, and the provider keys inside it. Registered with hotspot.c as its M17 mode;
++// mmdvm.c says when it should hold the radio (hotspot_m17_want) and passes it the M17 commands.
++//
++// Contexts: everything here is called from the host link task, except the air mode's hooks and the transmit feed,
++// which run in the provider's task (air_session.h). The transmit ring (host link task -> provider's task) and the
++// uplink queue (provider's task -> host link task) have one producer and one consumer each.
++#ifndef RFOUNDRY_HOTSPOT_M17_H
++#define RFOUNDRY_HOTSPOT_M17_H
++
++#include <stdbool.h>
++#include <stdint.h>
++#include "air/air_session.h"
++#include "hotspot/hotspot.h"
++
++#define HOTSPOT_M17_FRAME_BYTES	48	// one M17 frame, 384 bits, 40 ms on air
++#define HOTSPOT_M17_RING	16	// frames from the host buffered for the air (a power of two): 640 ms
++#define HOTSPOT_M17_SPACE_MARGIN 2	// frames the host may have written while our status was on its way
++#define HOTSPOT_M17_PREBUFFER	5	// a transmission keys up with this many frames buffered (200 ms of jitter) ...
++#define HOTSPOT_M17_PREBUFFER_MS 160	// ... or once its first frame has waited this long, or on an EoT frame
++#define HOTSPOT_M17_PREAMBLE_MS	40	// preamble at key-up: one frame of +3 -3 (the M17 specification's minimum)
++#define HOTSPOT_M17_HANG_FRAMES	5	// the ring empty mid-transmission: preamble frames sent this long, then unkeyed
++
++// After hotspot_init() and mmdvm_init(): the board's provider (NULL: no M17 mode) and the frame output to the host
++void hotspot_m17_init(const hal_air_t *air, hotspot_send_fn send);
++// The provider can receive and transmit M17's profile: the version marker and SET_CONFIG's M17 bit count only then
++bool hotspot_m17_available(void);
++
++// mmdvm.c: M17 should hold the radio (M17 enabled without DMR, or both and the host in state M17). Taken over, or
++// given back once a transmission has ended, in hotspot_poll()
++void hotspot_m17_want(bool on);
++// M17 holds the radio now (the DMR modem is stopped)
++bool hotspot_m17_on(void);
++// Pass what is heard up to the host (false: the POCSAG state, received but not passed up)
++void hotspot_m17_set_uplink(bool on);
++
++// A frame from the host (M17_LINK_SETUP, M17_STREAM, M17_PACKET, M17_EOT: its 48 bytes after the reserved byte),
++// queued for the air. 0 if taken, else the MMDVM NAK reason (MMDVM_NAK_FULL)
++uint8_t hotspot_m17_net_frame(const uint8_t *frame, uint32_t now_ms);
++// SET_MODE idle while M17 runs: nothing new goes out, a transmission ends after the frame on air, the rest is dropped
++void hotspot_m17_net_idle(void);
++
++// ---- Status for GET_STATUS ----
++uint8_t hotspot_m17_space(void);	// frames the host may still write (the free ring less the margin)
++bool hotspot_m17_transmitting(void);	// from the first buffered frame until the transmission has left the air
++bool hotspot_m17_carrier(void);		// receiving: locked to an M17 transmission
++bool hotspot_m17_rx_overflow(void);	// sticky until read: a received frame was lost (uplink queue full)
++bool hotspot_m17_tx_overflow(void);	// sticky until read: a host frame was refused for lack of space
++
++// ---- Counters (since boot), for tests and the debug link ----
++typedef struct {
++	uint32_t net_frames, net_refused;	// host frames queued; refused (NAK 5)
++	uint32_t tx_keyups, tx_frames;		// transmissions started; host frames sent on air
++	uint32_t tx_fill;			// preamble frames sent because the ring ran dry mid-transmission
++	uint32_t tx_preambles;			// preamble frames put ahead of an LSF mid-transmission
++	uint32_t rx_frames, rx_flywheel;	// frames sent up; of those, without a sync (payload byte 0 = 00)
++	uint32_t rx_eot, rx_lost;		// M17_EOT and M17_LOST sent up
++	uint32_t rx_dropped;			// received frames lost: the uplink queue was full
++	uint32_t opens, open_fails;		// air sessions opened; refused by the provider
++	uint32_t takes, gives;			// the radio taken from the DMR modem, given back
++} hotspot_m17_stats_t;
++void hotspot_m17_get_stats(hotspot_m17_stats_t *s);
++
++// The air mode the hotspot receives with (tests): M17's profile with the LSF, stream, packet and EoT syncs
++extern const air_mode_t *const hotspot_m17_air_mode;
++
++#endif
+diff --git a/core/hotspot/mmdvm.c b/core/hotspot/mmdvm.c
+index 600f58c..5317086 100644
+--- a/core/hotspot/mmdvm.c
++++ b/core/hotspot/mmdvm.c
+@@ -1,14 +1,23 @@
+ // SPDX-License-Identifier: MIT
+ // Copyright (c) 2026 The RadioFoundry Authors
++// Copyright (c) 2026 lyra XE1POC (changes)
+ // The MMDVM modem protocol: framer and responder (see mmdvm.h)
+ #include <string.h>
+ #include "hotspot/mmdvm.h"
+ #include "hotspot/hotspot.h"
++#if CONFIG_HOTSPOT_M17
++#include "hotspot/hotspotM17.h"
++#endif
+ 
+ #define DESCRIPTION_MAX		96	// any build ID plus an extension suffix fits (docs/spec/gotchas.md 8.11)
+ // a modem doesn't acknowledge DMR data frames (it only NAKs a refused one); hosts don't wait for an answer
+ #define ACK_DMR_DATA		0
+ #define MODES_KNOWN		(MMDVM_MODE_BIT_DMR | MMDVM_MODE_BIT_POCSAG)	// enable bits we keep (and report)
++#if CONFIG_HOTSPOT_M17
++// The text an M17-capable host looks for in a protocol 1 description before it uses M17 (docs/spec/hotspot-m17.md
++// 2): a version marker of the reference hotspot firmware, not ours. Without it the host turns M17 off
++#define M17_MARKER		" M17 v1.6.0"
++#endif
+ 
+ // ---- Framer ----
+ 
+@@ -120,6 +129,46 @@ static void nak(uint8_t command, uint8_t reason)
+ 	mmdvm_send(MMDVM_NAK, p, 2);
+ }
+ 
++// The enable bits SET_CONFIG keeps: M17's only where the board's provider can carry it
++static uint8_t modes_known(void)
++{
++#if CONFIG_HOTSPOT_M17
++	if (hotspot_m17_available()) {
++		return MODES_KNOWN | MMDVM_MODE_BIT_M17;
++	}
++#endif
++	return MODES_KNOWN;
++}
++
++#if CONFIG_HOTSPOT_M17
++static bool m17_enabled(void)
++{
++	return (modes & MMDVM_MODE_BIT_M17) != 0;
++}
++
++// Who holds the radio: M17 when the host enabled it without DMR (in every state), or with DMR once the host has
++// switched to M17 (SET_MODE 07, or M17 data in idle). DMR and M17 together listen for DMR in idle; RF M17 is heard
++// only in state 07 (docs/spec/hotspot-m17.md 4)
++static void m17_select(void)
++{
++	bool on = m17_enabled() && (!(modes & MMDVM_MODE_BIT_DMR) || (state == MMDVM_MODE_M17));
++
++#if CONFIG_HOTSPOT_SPLIT
++	if ((ext_prio != NULL) && (ext_prio->owns != NULL) && ext_prio->owns()) {
++		on = false;	// a split role has the modem
++	}
++#endif
++	hotspot_m17_set_uplink(state != MMDVM_MODE_POCSAG);
++	hotspot_m17_want(on);
++}
++
++// The SFR and M17 exclude each other: offset 13 of the status is M17's space while M17 is enabled, so the SFR (whose
++// debug bytes start there) is never turned on then (docs/spec/hotspot-m17.md 3)
++#define SFR_SIMPLEX	(simplex || m17_enabled())
++#else
++#define SFR_SIMPLEX	simplex
++#endif
++
+ void mmdvm_init(const mmdvm_io_t *i)
+ {
+ 	io = i;
+@@ -140,7 +189,7 @@ void mmdvm_set_ext_priority(const mmdvm_ext_t *e)
+ void mmdvm_ext_refresh(void)
+ {
+ 	if ((EXT != NULL) && (EXT->config_changed != NULL)) {
+-		EXT->config_changed(simplex, rx_hz, tx_hz);
++		EXT->config_changed(SFR_SIMPLEX, rx_hz, tx_hz);
+ 	}
+ }
+ #endif
+@@ -161,8 +210,11 @@ void mmdvm_end(void)
+ 	simplex = true;
+ 	rx_hz = 0;
+ 	tx_hz = 0;
++#if CONFIG_HOTSPOT_M17
++	hotspot_m17_want(false);
++#endif
+ 	if ((EXT != NULL) && (EXT->config_changed != NULL)) {
+-		EXT->config_changed(simplex, rx_hz, tx_hz);	// a new session starts without the extension's mode
++		EXT->config_changed(SFR_SIMPLEX, rx_hz, tx_hz);	// a new session starts without the extension's mode
+ 	}
+ }
+ 
+@@ -185,6 +237,11 @@ static bool host_like(uint8_t command, const uint8_t *p, uint8_t plen)
+ 	case MMDVM_GET_STATUS:
+ 		return plen == 0;
+ 	case MMDVM_SET_MODE:
++#if CONFIG_HOTSPOT_M17
++		if ((plen == 1) && (p[0] == MMDVM_MODE_M17)) {
++			return true;
++		}
++#endif
+ 		return (plen == 1) && ((p[0] == MMDVM_MODE_IDLE) || (p[0] == MMDVM_MODE_DMR) || (p[0] == MMDVM_MODE_POCSAG));
+ 	case MMDVM_SET_FREQ:
+ 		return plen >= 9;
+@@ -223,6 +280,13 @@ static void get_version(void)
+ 			p[1 + n++] = (uint8_t)suffix[i];
+ 		}
+ 	}
++#if CONFIG_HOTSPOT_M17
++	if (hotspot_m17_available()) {
++		for (const char *m = M17_MARKER; (*m != '\0') && (n < DESCRIPTION_MAX); m++) {
++			p[1 + n++] = (uint8_t)*m;
++		}
++	}
++#endif
+ #if CONFIG_HOTSPOT_SPLIT
+ 	if ((ext_prio != NULL) && (ext_prio->version_suffix != NULL) && (n < DESCRIPTION_MAX)) {
+ 		char suffix[DESCRIPTION_MAX];	// " SPLIT1", announced role or not (split-duplex.md 3.7)
+@@ -242,6 +306,9 @@ static void get_status(void)
+ 	uint8_t n = MMDVM_STATUS_BASE_LEN - 3;
+ 	uint8_t flags = 0;
+ 	bool dmr = hotspot_running() && (modes & MMDVM_MODE_BIT_DMR);
++#if CONFIG_HOTSPOT_M17
++	dmr = dmr && !hotspot_m17_on();		// M17 holds the radio: no DMR frames now
++#endif
+ 	uint8_t slot1 = 0, slot2 = dmr ? hotspot_space() : 0;
+ 
+ 	memset(p, 0, sizeof(p));
+@@ -257,6 +324,19 @@ static void get_status(void)
+ 	if (hotspot_carrier()) {
+ 		flags |= MMDVM_STATUS_CD;
+ 	}
++#if CONFIG_HOTSPOT_M17
++	if (hotspot_m17_transmitting()) {
++		flags |= MMDVM_STATUS_TX;
++	} else if (hotspot_m17_carrier()) {
++		flags |= MMDVM_STATUS_CD;
++	}
++	if (hotspot_m17_rx_overflow()) {
++		flags |= MMDVM_STATUS_RX_OVERFLOW;
++	}
++	if (hotspot_m17_tx_overflow()) {
++		flags |= MMDVM_STATUS_TX_OVERFLOW;
++	}
++#endif
+ 	if ((EXT != NULL) && (EXT->status_flags != NULL)) {
+ 		flags |= EXT->status_flags();
+ 	}
+@@ -271,12 +351,21 @@ static void get_status(void)
+ 		ext_prio->space(&slot1, &slot2);	// a split TX half: both slots' space (split-duplex.md 4.1)
+ 	}
+ #endif
+-	p[0] = modes & MODES_KNOWN;
++	p[0] = modes & modes_known();
+ 	p[1] = state;
+ 	p[2] = flags;
+ 	p[4] = slot1;		// DMR slot 1: 0 in simplex (the spec allows 0 or 10; the host then never writes DATA1)
+ 	p[5] = slot2;		// DMR slot 2: frames the host may send
+ 	p[9] = 0;		// POCSAG space: 0, the host never writes pages (spec 2.6)
++#if CONFIG_HOTSPOT_M17
++	if (m17_enabled()) {
++		// Offset 13: M17 frames the host may write, while M17 can take them (hotspot-m17.md 3). A host reads it
++		// in any status of 14 bytes or more, so the SFR's bytes never follow it (the SFR is off, SFR_SIMPLEX)
++		bool m17 = hotspot_running() && ((state == MMDVM_MODE_IDLE) || (state == MMDVM_MODE_M17));
++
++		p[n++] = m17 ? hotspot_m17_space() : 0;
++	} else
++#endif
+ 	if ((EXT != NULL) && (EXT->status_extra != NULL)) {
+ 		n = (uint8_t)(n + EXT->status_extra(p + n, MMDVM_STATUS_EXTRA_MAX));
+ 	}
+@@ -289,7 +378,14 @@ static void set_config(const uint8_t *p, uint8_t len)
+ 		nak(MMDVM_SET_CONFIG, MMDVM_NAK_INVALID);
+ 		return;
+ 	}
+-	if ((p[3] != MMDVM_MODE_IDLE) && (p[3] != MMDVM_MODE_DMR) && (p[3] != MMDVM_MODE_POCSAG)) {
++	bool state_ok = (p[3] == MMDVM_MODE_IDLE) || (p[3] == MMDVM_MODE_DMR) || (p[3] == MMDVM_MODE_POCSAG);
++
++#if CONFIG_HOTSPOT_M17
++	// (payload offsets 21 and 22, M17's TX level and TX hang, are not used: M17's deviation is its profile's, and a
++	// simplex modem has no TX hang, hotspot-m17.md 3)
++	state_ok = state_ok || ((p[3] == MMDVM_MODE_M17) && (p[1] & modes_known() & MMDVM_MODE_BIT_M17));
++#endif
++	if (!state_ok) {
+ 		nak(MMDVM_SET_CONFIG, MMDVM_NAK_INVALID);
+ 		return;
+ 	}
+@@ -298,13 +394,16 @@ static void set_config(const uint8_t *p, uint8_t len)
+ 		return;
+ 	}
+ 	simplex = (p[0] & MMDVM_CONFIG_SIMPLEX) != 0;
+-	modes = p[1] & MODES_KNOWN;	// other modes asked for are simply not enabled
++	modes = p[1] & modes_known();	// other modes asked for are simply not enabled
+ 	state = p[3];
+ 	hotspot_set_uplink(state != MMDVM_MODE_POCSAG);
+ 	hotspot_config(p[6], simplex, (uint16_t)(p[2] * 10));
+ 	if ((EXT != NULL) && (EXT->config_changed != NULL)) {
+-		EXT->config_changed(simplex, rx_hz, tx_hz);
++		EXT->config_changed(SFR_SIMPLEX, rx_hz, tx_hz);
+ 	}
++#if CONFIG_HOTSPOT_M17
++	m17_select();
++#endif
+ 	ack(MMDVM_SET_CONFIG);
+ }
+ 
+@@ -330,7 +429,7 @@ static void set_freq(const uint8_t *p, uint8_t len)
+ 	rx_hz = rx;
+ 	tx_hz = tx;
+ 	if ((EXT != NULL) && (EXT->config_changed != NULL)) {
+-		EXT->config_changed(simplex, rx_hz, tx_hz);
++		EXT->config_changed(SFR_SIMPLEX, rx_hz, tx_hz);
+ 	}
+ 	ack(MMDVM_SET_FREQ);
+ }
+@@ -339,7 +438,13 @@ static void set_freq(const uint8_t *p, uint8_t len)
+ // up while in it, and no page is ever sent (status POCSAG space 0, POCSAG_DATA NAK 2; spec 2.6)
+ static void set_mode(const uint8_t *p, uint8_t len)
+ {
+-	if ((len < 1) || ((p[0] != MMDVM_MODE_IDLE) && (p[0] != MMDVM_MODE_DMR) && (p[0] != MMDVM_MODE_POCSAG))) {
++	bool known = (len >= 1) && ((p[0] == MMDVM_MODE_IDLE) || (p[0] == MMDVM_MODE_DMR) || (p[0] == MMDVM_MODE_POCSAG));
++
++#if CONFIG_HOTSPOT_M17
++	// M17 (07): taken once M17 is enabled; NAK 4 otherwise, as the reference modems answer (hotspot-m17.md 3)
++	known = known || ((len >= 1) && (p[0] == MMDVM_MODE_M17) && m17_enabled());
++#endif
++	if (!known) {
+ 		nak(MMDVM_SET_MODE, MMDVM_NAK_INVALID);
+ 		return;
+ 	}
+@@ -352,6 +457,9 @@ static void set_mode(const uint8_t *p, uint8_t len)
+ 	}
+ 	state = p[0];
+ 	hotspot_set_uplink(state != MMDVM_MODE_POCSAG);
++#if CONFIG_HOTSPOT_M17
++	m17_select();
++#endif
+ 	ack(MMDVM_SET_MODE);
+ }
+ 
+@@ -371,6 +479,12 @@ static void send_cwid(const uint8_t *p, uint8_t len)
+ 
+ static void dmr_data(uint8_t command, const uint8_t *p, uint8_t len, uint32_t now_ms)
+ {
++#if CONFIG_HOTSPOT_M17
++	if (hotspot_m17_on()) {
++		nak(command, MMDVM_NAK_WRONG_MODE);	// M17 holds the radio (state 07, or being given back)
++		return;
++	}
++#endif
+ 	if (hotspot_alt_active() && (len == (1 + MMDVM_DMR_FRAME_LEN)) && (modes & MMDVM_MODE_BIT_DMR) &&
+ 	    (state != MMDVM_MODE_POCSAG)) {
+ 		// SFR (spec 6.2): either slot's command carries the outbound slot's stream
+@@ -410,6 +524,32 @@ static void dmr_data(uint8_t command, const uint8_t *p, uint8_t len, uint32_t no
+ 	}
+ }
+ 
++#if CONFIG_HOTSPOT_M17
++// M17_LINK_SETUP, M17_STREAM, M17_PACKET, M17_EOT from the host: 00 and one frame of on-air bits, all four queued
++// alike (the sync word inside says what it is). Nothing on success; NAK 4 for a bad length, 2 for M17 not enabled or
++// another mode, 5 for a full buffer. Data in idle switches to M17, as the reference modems do (hotspot-m17.md 5)
++static void m17_data(uint8_t command, const uint8_t *p, uint8_t len, uint32_t now_ms)
++{
++	if (len != (1 + MMDVM_M17_FRAME_LEN)) {
++		nak(command, MMDVM_NAK_INVALID);
++		return;
++	}
++	if (!hotspot_running() || !m17_enabled() || ((state != MMDVM_MODE_IDLE) && (state != MMDVM_MODE_M17))) {
++		nak(command, MMDVM_NAK_WRONG_MODE);
++		return;
++	}
++	if (state == MMDVM_MODE_IDLE) {
++		state = MMDVM_MODE_M17;
++		m17_select();
++	}
++	uint8_t r = hotspot_m17_net_frame(p + 1, now_ms);
++
++	if (r != 0) {
++		nak(command, r);
++	}
++}
++#endif
++
+ bool mmdvm_frame(const uint8_t *frame, uint16_t len, uint32_t now_ms)
+ {
+ 	if ((len < 3) || (frame[0] != MMDVM_FRAME_START) || (frame[1] != len)) {
+@@ -479,6 +619,18 @@ bool mmdvm_frame(const uint8_t *frame, uint16_t len, uint32_t now_ms)
+ 	case MMDVM_SEND_CWID:
+ 		send_cwid(p, plen);
+ 		break;
++#if CONFIG_HOTSPOT_M17
++	case MMDVM_M17_LINK_SETUP:
++	case MMDVM_M17_STREAM:
++	case MMDVM_M17_PACKET:
++	case MMDVM_M17_EOT:
++		if (hotspot_m17_available()) {
++			m17_data(command, p, plen, now_ms);
++		} else {
++			nak(command, MMDVM_NAK_WRONG_MODE);
++		}
++		break;
++#endif
+ 	case MMDVM_FM_PARAMS1:
+ 	case MMDVM_FM_PARAMS2:
+ 	case MMDVM_FM_PARAMS3:
+diff --git a/core/hotspot/mmdvm.h b/core/hotspot/mmdvm.h
+index 09ca42b..1d45c8d 100644
+--- a/core/hotspot/mmdvm.h
++++ b/core/hotspot/mmdvm.h
+@@ -1,12 +1,14 @@
+ // SPDX-License-Identifier: MIT
+ // Copyright (c) 2026 The RadioFoundry Authors
++// Copyright (c) 2026 lyra XE1POC (changes)
+ // The MMDVM modem protocol (public; written from its description): frames E0 <length> <command> <payload>, the
+ // length counting the whole frame. The radio answers as a protocol 1 modem with DMR only, simplex on slot 2
+ // (MMDVMHost Duplex=0, the SDR bench tools). Other modes' commands are refused (NAK), except
+ // what docs/spec/mmdvm-protocol.md says to take quietly: DMR_SHORTLC and DMR_START (dropped), SERIAL, TRANSPARENT
+ // and QSO_INFO (dropped), FM_PARAMS1-4 (ACKed, ignored), the POCSAG mode (ACKed, never transmits pages).
+ // SEND_CWID is ACKed in idle; it keys only on radios whose radio core has the cw_id op (hotspot.h), elsewhere no ID
+-// goes out (counted).
++// goes out (counted). With CONFIG_HOTSPOT_M17 it is also an M17 modem (docs/spec/hotspot-m17.md): the M17 mode bit,
++// state and commands, and the M17 space at status offset 13, through core/hotspot/hotspotM17.c.
+ //
+ // The framer splits a byte stream (USB CDC, a UART, UDP datagrams) into frames by the length byte, resynchronizing
+ // on 0xE0 (docs/spec/gotchas.md 8.10). The responder answers them and runs the DMR side through hotspot.c.
+@@ -44,6 +46,11 @@
+ #define MMDVM_YSF_DATA		0x20
+ #define MMDVM_P25_HDR		0x30
+ #define MMDVM_NXDN_DATA		0x40
++#define MMDVM_M17_LINK_SETUP	0x45	// M17 (docs/spec/hotspot-m17.md): 00 + 48 bytes of on-air bits, both ways
++#define MMDVM_M17_STREAM	0x46
++#define MMDVM_M17_PACKET	0x47
++#define MMDVM_M17_LOST		0x48	// modem to host: the signal went without an EoT
++#define MMDVM_M17_EOT		0x49	// host to modem: the EoT frame; modem to host: an EoT heard (no payload)
+ #define MMDVM_POCSAG_DATA	0x50
+ #define MMDVM_FM_PARAMS1	0x60
+ #define MMDVM_FM_PARAMS2	0x61
+@@ -78,6 +85,7 @@
+ #define MMDVM_MODE_P25		4
+ #define MMDVM_MODE_NXDN		5
+ #define MMDVM_MODE_POCSAG	6
++#define MMDVM_MODE_M17		7
+ #define MMDVM_MODE_FM		10
+ #define MMDVM_MODE_CW		98
+ #define MMDVM_MODE_LOCKOUT	99
+@@ -88,9 +96,12 @@
+ #define MMDVM_CONFIG_SIMPLEX	0x80	// flags: Duplex=0
+ #define MMDVM_MODE_BIT_DMR	0x02	// modes enabled / GET_STATUS byte 3
+ #define MMDVM_MODE_BIT_POCSAG	0x20
++#define MMDVM_MODE_BIT_M17	0x40	// SET_CONFIG and GET_STATUS byte 3 (the reference hotspot firmware reports 80 there)
++#define MMDVM_M17_FRAME_LEN	48
+ 
+ // GET_STATUS (protocol 1) frame bytes: 3 modes enabled, 4 state, 5 flags, 6 D-Star space, 7 DMR slot 1 space,
+-// 8 DMR slot 2 space, 9 YSF, 10 P25, 11 NXDN, 12 POCSAG space; 13 on: our extension's bytes (SFR debug counters)
++// 8 DMR slot 2 space, 9 YSF, 10 P25, 11 NXDN, 12 POCSAG space; 13 M17 space while M17 is enabled, else our
++// extension's bytes from 13 on (SFR debug counters; the SFR stays off while M17 is enabled)
+ #define MMDVM_STATUS_TX			0x01
+ #define MMDVM_STATUS_ADC_OVERFLOW	0x02
+ #define MMDVM_STATUS_RX_OVERFLOW	0x04
+diff --git a/core/m17/m17_engine.c b/core/m17/m17_engine.c
+index 11ebff6..4974d78 100644
+--- a/core/m17/m17_engine.c
++++ b/core/m17/m17_engine.c
+@@ -22,16 +22,7 @@ static void rx_lost(void *ctx);
+ const air_mode_t m17_air_mode = {
+ 	.name = "M17",
+ 	.profile = {
+-		.sym_rate = 4800,
+-		.levels = 4,
+-		.shape = AIR_SHAPE_RRC,		// 4FSK Generation: root raised cosine, alpha 0.5
+-		.shape_param = 50,
+-		.dev_outer_hz = 2400,		// Dibit, Symbol, and Frequency-shift: +-2.4 kHz, +-0.8 kHz
+-		.timing = AIR_TIMING_CONTINUOUS,
+-		.bw = RADIO_BW_12K5,
+-		.sync_every_syms = 0,		// no 24-symbol pattern
+-		.sync_any_syms = M17_FRAME_SYMS,	// a sync burst opens every frame
+-		.idle = M17_PREAMBLE_BYTE,
++		M17_AIR_PROFILE_PHY,
+ 		.nsyncs = 3,
+ 		.sync = {
+ 			{ .id = SYNC_STREAM, .nsyms = 8, .max_errs = 1, .flags = AIR_SYNC_PERIODIC, .frame_at = 0,
+diff --git a/core/m17/m17_engine.h b/core/m17/m17_engine.h
+index b287f1e..ee6f8c4 100644
+--- a/core/m17/m17_engine.h
++++ b/core/m17/m17_engine.h
+@@ -16,6 +16,15 @@
+ 
+ #define M17_CAN_ANY		0xFFu	// rx_can: every channel access number
+ 
++// M17's physical layer (4FSK Generation; Dibit, Symbol, and Frequency-shift): the air_profile_t fields every M17 air
++// mode shares, the syncs apart (m17_air_mode below; the MMDVM hotspot's raw frames, core/hotspot/hotspotM17.c).
++// RRC alpha 0.5, +-2.4 kHz and +-0.8 kHz, continuous, 12.5 kHz (RADIO_BW_12K5, hal_radio.h); no 24-symbol pattern,
++// a sync burst opens every frame; idle is the preamble's +3 -3
++#define M17_AIR_PROFILE_PHY \
++	.sym_rate = 4800, .levels = 4, .shape = AIR_SHAPE_RRC, .shape_param = 50, .dev_outer_hz = 2400, \
++	.timing = AIR_TIMING_CONTINUOUS, .bw = RADIO_BW_12K5, .sync_every_syms = 0, .sync_any_syms = M17_FRAME_SYMS, \
++	.idle = M17_PREAMBLE_BYTE
++
+ // A call as the radio glue sees it
+ typedef struct {
+ 	bool have_lsf;			// the LSF is known: from its frame, or rebuilt from six LICH chunks
+diff --git a/docs/build-config.md b/docs/build-config.md
+index 8b32506..71c8f73 100644
+--- a/docs/build-config.md
++++ b/docs/build-config.md
+@@ -1,4 +1,5 @@
+ <!-- SPDX-License-Identifier: MIT -->
++<!-- Copyright (c) 2026 lyra XE1POC (changes) -->
+ 
+ # Build configuration
+ 
+@@ -161,6 +162,7 @@ below are for an STM32F4 radio.
+ | `CONFIG_USB_NETWORK` | = USB and HOSTLINK | USB network adapter personality: CDC-NCM, switched with the serial one at run time (debug link op 25) or chosen at power-on by the stored setting (`docs/spec/usb-network.md` 1) |
+ | `CONFIG_NET_PPP` | n (= HOSTLINK and DMR on a radio whose only IP link is the cable; off with `CONFIG_DMR_IP_GATEWAY=n`) | IPv4 over PPP on the serial host port into the IP gateway and its services (`core/net/ppp.c`, `core/hostlink/hostlink_ppp.c`, `docs/spec/ppp.md`): for radios whose only host link is a USB-serial cable, and a fallback on the USB serial port. The host link enters it on pppd's first LCP frame or debug link radio op 28. Needs HOSTLINK and DMR_IP_GATEWAY, and turns the gateway (with its services) on by default. Which radios it was checked on: [feature-matrix.md](feature-matrix.md). About 3.9 KB flash and 90 B RAM on its own (it borrows the adapter's receive buffer); with the gateway about 10.7 KB flash and 4.1 KB RAM on an HR_C7000 radio (`docs/spec/ppp.md` 7). On by default where it is the radio's only IP link ([feature-matrix.md](feature-matrix.md)) |
+ | `CONFIG_HOTSPOT` | = DMR and HOSTLINK | MMDVM modem / hotspot over the host port |
++| `CONFIG_HOTSPOT_M17` | = HOTSPOT and M17 (with an air-framed mode) | the MMDVM hotspot as an M17 modem for an M17-capable host: the host's coded frames to the air interface, what is heard back as raw frames, the version marker ` M17 v1.6.0`, the M17 mode bit, state and commands, the M17 space at status offset 13 (`docs/spec/hotspot-m17.md`). No FEC or codec of its own. Needs `CONFIG_HOTSPOT` and `P25`, `NXDN` or `YSF` (the air interface); not `M17` itself. About 100 B RAM: its buffers borrow the DMR hotspot's data list while it holds the radio. Off, the image is unchanged |
+ | `CONFIG_HOTSPOT_SPLIT` | = HOTSPOT (n where the glue isn't written) | split duplex repeater: two radios, each an MMDVM modem, as one duplex repeater (the TX half sends the continuous BS outbound with the CACH, the RX half labels both inbound slots from the TX half's slot clock); the vendor command 0xD6 and the version suffix " SPLIT1", roles only after SET_ROLE, the HR_C6000 BS outbound engine, the debug link's SPLIT command (`docs/spec/split-duplex.md`). Needs `CONFIG_HOTSPOT`. Off, the image is unchanged. About 2.1 KB RAM |
+ | `CONFIG_DEBUGLINK` | = HOSTLINK | debug link for bench automation on the host port: diagnostics, screenshots, key / PTT injection, log ring (`docs/spec/debuglink.md`) |
+ | `CONFIG_STUB_ENTRY` | = HOSTLINK | the stub entry: the flashing tools load their flash-access RAM monitor through the host link (command 0x1A) and the radio jumps to it, so updates need no key held at power-on (`docs/spec/stub-entry.md`). Its own feature: with `CONFIG_DEBUGLINK=n` it brings its own listener (PING, VERSION with the build's features, preset and off list, STUB, and CODEPLUG with `CONFIG_CPS_FAST`), so the web tools identify, update and program a radio without the debug link. Needs `CONFIG_HOSTLINK`. On the STM32 radios 8 KB of RAM (the staging buffer); with the debug link on, under 0.1 KB flash more than the debug link alone |
+diff --git a/docs/feature-matrix.md b/docs/feature-matrix.md
+index 55707ca..8fe4f43 100644
+--- a/docs/feature-matrix.md
++++ b/docs/feature-matrix.md
+@@ -1,4 +1,5 @@
+ <!-- SPDX-License-Identifier: MIT -->
++<!-- Copyright (c) 2026 lyra XE1POC (changes) -->
+ 
+ # Feature matrix
+ 
+@@ -239,6 +240,7 @@ clock`; ? = not known yet). No driver reads the clock yet ([radio-features.md](s
+ | `NET_PPP` | ● | ○ | ● | ● | ○ | ○ | ○ | ○ |
+ | `HOTSPOT` | ● | ● | ● | ● | ● | ● | ● | ○ |
+ | `HOTSPOT_SPLIT` | ● | ● | ● | … | … | ● | ● | … |
++| `HOTSPOT_M17` | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
+ | `DEBUGLINK` | ● | ● | ● | ● | ● | ● | ● | ● |
+ | `CPS_OPENFW` | ● | ● | ● | ● | ● | ● | ● | ● |
+ | `CPS_FAST` | ● | ● | ● | ● | ● | ● | ● | ● |
+@@ -385,6 +387,7 @@ clock`; ? = not known yet). No driver reads the clock yet ([radio-features.md](s
+ | USB device | `USB` | 127,300 | 87,848 | DM-32 has no USB (host link on the programming cable's UART). Includes everything on USB |
+ | Host link: hotspot, CPS, debug link on the host port | `HOSTLINK` | 115,640 | 77,644 | Includes its children |
+ | MMDVM hotspot | `HOTSPOT` | 34,196 | ~12,400 | Includes split duplex and MMDVM SFR where built. MD-380: size estimated |
++| MMDVM hotspot as an M17 modem: the host's coded frames on air, raw frames up, no FEC or codec in the radio | `HOTSPOT_M17` | — | — | Needs `HOTSPOT` and a board with an air interface provider that fits M17; on by default with `M17`. About 4 KB of code and 100 B of RAM on the HR_C7000 platform: its buffers borrow the DMR hotspot's data list while it holds the radio ([hotspot-m17.md](spec/hotspot-m17.md)). Host tested only |
+ | Split duplex repeater (two radios, one duplex modem) | `HOTSPOT_SPLIT` | 12,584 | — | MD-380: HR_C6000-only glue. DM-1701, DM-32UV, DM-1801 Pro: each half checked alone on the SDR bench; one pair (DM-1801 Pro TX, DM-32UV RX) with a subscriber: 29 of 31 calls on the right slot |
+ | Debug link | `DEBUGLINK` | 32,376 | 29,084 |  |
+ | Task stacks in the debug link view | `TASK_STACKS` | 536 | 560 | Each task's least free stack, the `tasks` view section ([debuglink](spec/debuglink.md) 3.7) |
+diff --git a/docs/spec/README.md b/docs/spec/README.md
+index 9d893a8..0fcf61d 100644
+--- a/docs/spec/README.md
++++ b/docs/spec/README.md
+@@ -52,6 +52,7 @@ Past bugs, by subsystem: [gotchas.md](gotchas.md). Contributors read [docs/dev](
+ | [cps-fast.md](cps-fast.md) | The fast codeplug protocol: block sums, LZ4, staged commit |
+ | [iddb-compact.md](iddb-compact.md) | The compact DMR ID database (format C): dictionary, pages, compatibility |
+ | [mmdvm-protocol.md](mmdvm-protocol.md) | The MMDVM modem protocol (hotspot mode) |
++| [hotspot-m17.md](hotspot-m17.md) | The hotspot as an M17 modem: what M17 adds to the MMDVM protocol |
+ | [usb-network.md](usb-network.md) | USB network personality, the IP gateway, control station mode |
+ | [ppp.md](ppp.md) | PPP on the serial host link |
+ | [tcp-services.md](tcp-services.md) | TCP, HTTP, rigctld, KISS over TCP, APRS-IS |
+diff --git a/docs/spec/debuglink.md b/docs/spec/debuglink.md
+index 9460c97..384ad5b 100644
+--- a/docs/spec/debuglink.md
++++ b/docs/spec/debuglink.md
+@@ -1,4 +1,5 @@
+ <!-- SPDX-License-Identifier: MIT -->
++<!-- Copyright (c) 2026 lyra XE1POC (changes) -->
+ 
+ # USB debug link
+ 
+@@ -370,6 +371,7 @@ short. View 5: the `cps.*` and `cpsf.*` keys moved from `storage` to `cps` (27),
+ | 37 | `p25_trunk` | the P25 trunking follower on a trunked channel ([p25-trunking.md](p25-trunking.md) 7): `p25t.built` (0 without `CONFIG_P25_TRUNK`, and nothing else) `p25t.on` (a trunked channel runs), the follower's view `p25t.state` (`P25_FOLLOW_*`: 0 off, 1 hunting, 2 on a control channel, 3 on a voice channel) `cc cc_hz voice_hz nac wacn sysid rfss site` (the control channel tried or held and the system heard; `wacn` 4294967295, `sysid` 65535, `rfss`/`site` 255 until heard), the call followed now or last `tg src dst unit_call enc`, `idens learned refused refused_tg fallback`, counters `blocks crc_fail mfr mbt mbt_op pdu_other grants follows enc_skip tdma no_iden wrong_sys hunts cc_lost voice_lost wrong_call` (from the channel's start), and the radio core's `retunes untuned skips` (RESET_COUNTERS zeroes these three). The transmit side ([p25-trunking.md](p25-trunking.md) 5): `p25t.tx` (1: on), `reg` (`P25_REG_*`: 0 off, 1 idle, 2 waiting, 3 affiliating, 4 registered and affiliated, 5 denied, 6 retrying, 7 no inbound frequency), `req` (`P25_REQ_*`: 0 idle, 1 waiting, 2 queued, 3 talking on the grant, 4 denied, 5 no answer, 6 unusable channel), `aff_tg` (the group affiliated), `talk_hz` (where it last transmitted on a grant), `deny_svc deny_reason` (the last deny's request opcode and reason), counters `reg_tx reg_ok aff_tx aff_ok req_tx req_grant denials queued timeouts send_fail inb_busy` (8 bits, from the channel's start) and the radio core's `bursts burst_refused` (inbound bursts keyed, and refused by the transmit checks) |
+ | 38 | `nxdn` | NXDN conventional on the channel ([nxdn.md](nxdn.md) 6): `nxdn.built` (0 without `CONFIG_NXDN`, and nothing else) `nxdn.on` (the engine runs on this channel), the call heard now or last `nxdn.rx played enc unit late ran src dst emergency` (`src` 0: not known yet; `dst` a group, or a unit when `unit` is 1), `nxdn.tx` (`air_tx_state_t`: 0 idle, then priming, on, ending, done), `nxdn.deny` (`tx_deny_t` of the last refusal), the provider's fit (`AIR_FIT_*`, 3.28) at the rate in use and at each rate `nxdn.fit fit4800 fit9600`, the settings `nxdn.rate rx_ran tx_ran rx_gid unit_id unit_call tx_dst tx_emergency` (as op 40), while the engine runs the parameters it runs on `nxdn.run.rate rx_ran tx_ran rx_gid unit_id unit_call tx_dst` (a stored NXDN channel's own, [nxdn-codeplug.md](nxdn-codeplug.md), else the settings), counters `nxdn.begins begin_fails rx_calls tx_calls tx_filler frames lich_fail sacch_fail facch_fail voice voice_held fec_bits ran_rejects rx_chunks tx_underruns tx_syms`. The voice path is the DMR side's (`ambe.*` in `dmr_stats`). RESET_COUNTERS zeroes the counters |
+ | 40 | `nxdn_trunk` | NXDN Type-C control channel CRC, site, grants and receiver tuning ([nxdn-trunking.md](nxdn-trunking.md#6-diagnostics)). |
++| 41 | `m17` | M17 on the channel ([m17.md](m17.md) 6, 8): `m17.built` (0 without `CONFIG_M17`) `m17.on rx played late slow can tx_can tx fit src dst talk`, the Codec 2 voice path `m17.enc_t10 dec_t10 rx_slow tx_slow rx_in rx_frames rx_calls rx_underruns rx_overflows tx_frames tx_encoded tx_dropped arena_used alloc_fails create_us enc_us enc_us_max dec_us dec_us_max`; the MMDVM hotspot's M17 mode ([hotspot-m17.md](hotspot-m17.md) 7): `hsm17.built` (0 without `CONFIG_HOTSPOT_M17`) `hsm17.avail on tx rx space` and its counters since boot `hsm17.net_frames net_refused tx_keyups tx_frames tx_fill tx_preambles rx_frames rx_flywheel rx_eot rx_lost rx_dropped opens open_fails takes gives` |
+ 
+ With `CONFIG_KEY_ASSIGN` and at least one assignable key, `link` also reports `key.first.bit` (the first
+ `board.side_keys` entry, for KEY kind 1) and `key.first.press` (its saved `keyfn_t`, [ui.md](ui.md#31-key-assignment)).
+diff --git a/docs/spec/hotspot-m17.md b/docs/spec/hotspot-m17.md
+new file mode 100644
+index 0000000..f246783
+--- /dev/null
++++ b/docs/spec/hotspot-m17.md
+@@ -0,0 +1,171 @@
++<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
++<!-- Copyright (c) 2026 lyra XE1POC -->
++
++# The hotspot as an M17 modem
++
++In hotspot mode the radio can also be an M17 modem for an M17-capable MMDVM host: the host's coded M17 frames go
++out as 4FSK symbols, and what the receiver hears goes up as raw frames. The radio does no FEC and runs no voice codec;
++the host codes and decodes everything. Built with `CONFIG_HOTSPOT_M17` ([build-config.md](../build-config.md)):
++`core/hotspot/hotspotM17.c`, with M17 additions in `core/hotspot/mmdvm.c` and `core/hotspot/hotspot.c`.
++
++This page adds to [mmdvm-protocol.md](mmdvm-protocol.md), which still holds for everything not named here. It was
++written from the M17 additions to the MMDVM modem protocol as the clean-room spec side described them (prose and
++black-box hex traces of an M17-capable host against a fake modem), from [m17.md](m17.md) and from the M17 Protocol
++Specification. The host meant is the M17 Project's MMDVMHost; hosts without M17 never send any of this.
++
++State: host tested only (section 8). Nothing has been sent to or received from another M17 station by the hotspot.
++
++## 1. What changes for a host
++
++| Item | Rule |
++|---|---|
++| Protocol | 1, as before ([mmdvm-protocol.md](mmdvm-protocol.md) 2.3.1). No protocol 2 layouts |
++| GET_VERSION | The description carries the marker ` M17 v1.6.0` (section 2) |
++| SET_CONFIG | Modes bit 40 = M17, next to 02 DMR and 20 POCSAG. Payload 21 (M17 TX level) and 22 (M17 TX hang) are accepted and not used. State byte 07 accepted with M17 enabled |
++| GET_STATUS | 14 bytes while M17 is enabled: frame offset 13 is the M17 space. Offset 3 reports 40 for M17, offset 4 state 07 |
++| SET_MODE | 07 enters M17 (ACK) once M17 is enabled; NAK 4 otherwise |
++| Commands | 45 M17_LINK_SETUP, 46 M17_STREAM, 47 M17_PACKET, 49 M17_EOT both ways; 48 M17_LOST from the modem |
++
++Everything above appears only where the board's air interface provider can receive and transmit M17's profile
++(`hal_air_t.fit` gives `AIR_FIT_RX` and `AIR_FIT_TX`, [air-interface.md](air-interface.md)). Elsewhere the build
++answers as before: no marker, bit 40 dropped, the M17 commands NAKed with 2. A host that never enables M17 sees
++nothing new but the marker: the DMR hotspot is unchanged.
++
++## 2. The version marker
++
++A protocol 1 description says nothing about modes, so the M17 host looks for the five characters `v1.6.` in it
++(case sensitive, anywhere before a NUL) and turns M17 off for the session without them. It is the version text of
++the reference hotspot firmware, which the host takes as "has M17". RadioFoundry sends no version of that firmware;
++the suffix is there only for that test:
++
++```
++RadioFoundry <board> <build>[ SFR TS1>TS2 TS] M17 v1.6.0[ SPLIT1]
++```
++
++| Rule | Value |
++|---|---|
++| Where | After the SFR suffix, before the split duplex one ([mmdvm-protocol.md](mmdvm-protocol.md) 2.3.2) |
++| Length | 11 characters. The description is built in 96 bytes (base text at most 63, SFR 15, marker 11, split 7), inside the 120-byte rule |
++| Sent | Whenever the build has the M17 mode and the board's provider fits, M17 enabled or not |
++| Kept out | ` ModeOffsets` and ` Lights`: either word makes the host send commands 0E and 0F, which this modem doesn't have |
++
++## 3. Configuration, status and the SFR
++
++| Field | Rule |
++|---|---|
++| SET_CONFIG modes, bit 40 | Kept where the provider fits (section 1); with it the host may write M17 frames |
++| Payload 21, M17 TX level | Not used: M17's deviation is its profile's (2.4 kHz outer, [m17.md](m17.md) 2) |
++| Payload 22, M17 TX hang | Not used: a hang keeps a duplex transmitter keyed after the last frame; a simplex modem unkeys |
++| GET_STATUS offset 3 | 40 for M17 (the bit SET_CONFIG uses; the reference firmware reports 80; the host ignores the byte in protocol 1) |
++| GET_STATUS offset 8 | 0 while M17 holds the radio (no DMR frames then) |
++| GET_STATUS offset 13 | M17 space (section 5) while the host has M17 enabled, in states 00 and 07; 0 in states 02 and 06 |
++
++**The SFR and M17 exclude each other.** The host reads offset 13 as M17 space in any status of 14 bytes or more, and
++offset 13 is where the SFR debug bytes start ([mmdvm-protocol.md](mmdvm-protocol.md) 6.3). So while SET_CONFIG has
++bit 40, the SFR trigger (simplex flag clear and RX = TX) is evaluated as if the flag were set: the SFR stays off and
++its bytes never appear. Our bench tools never enable M17, so they see the SFR as before. A host with `Duplex=1`,
++RX = TX and M17 enabled gets a simplex M17 and DMR hotspot instead of the SFR.
++
++## 4. Who holds the radio
++
++The air interface session and the DMR modem can't run together on one chip, and this version has one at a time:
++
++| Host's modes | Idle (00) | DMR (02) | M17 (07) |
++|---|---|---|---|
++| 02 (DMR) | DMR | DMR | NAK 4 |
++| 40 (M17) | M17 | NAK 2 | M17 |
++| 42 (DMR and M17) | DMR | DMR | M17 |
++
++With both enabled the hotspot listens for DMR while idle. SET_MODE 07, or M17 data written in idle (which switches to
++state 07, as the reference modems do), hands the radio to M17: a network call goes out, and RF M17 is heard for as long
++as the host stays in 07 (its mode hang: 3 s after a network call). SET_MODE 00 or 02 gives the radio back to DMR once
++the M17 transmission has ended. An M17 call that starts on RF while the hotspot is idle on DMR is not heard: no dwell
++cycling between the modes. For an RF M17 hotspot, enable M17 alone.
++
++Taking the radio (`hotspot_dmr_release`): what the simplex DMR engine holds for the host goes out first (asked again
++on each poll); then an uplink call open gets its DMR_LOST2, the SFR and the DMR modem stop, and the air session opens
++on M17's profile. Giving it back closes the session and starts the DMR modem as at the hotspot's start. While M17
++holds the radio, DMR_DATA1 and DMR_DATA2 get NAK 2.
++
++The radio core does nothing new: in hotspot mode it keeps the board in its digital mode, tuned to the host's
++frequencies, with the keying armed on the TX frequency as for DMR (radio_sm.c `hotspot_arm`); the provider keys inside
++that, as `hal_air.h` rule 3 asks. SET_FREQ closes and reopens the session around the retune; an uplink call open gets
++M17_LOST before the ACK.
++
++## 5. Host to air
++
++| Item | Rule |
++|---|---|
++| Frames | 45, 46, 47 and 49, each 00 and 48 bytes (frame length 34 hex): one 384-bit frame as it goes on air, sync word first, the payload already coded, interleaved and randomized. All four are queued alike; the sync word inside says what a frame is, the command byte is not looked at |
++| Replies | Nothing on success. NAK 4: payload not 49 bytes. NAK 2: M17 not enabled, the hotspot not running, or state 02 or 06. NAK 5: the queue is full (and status flag 08 once) |
++| Queue | 16 frames, 640 ms (`HOTSPOT_M17_RING`) |
++| Space (offset 13) | Free frames less 2, the margin for frames already on their way when the status left: 14 when empty |
++| Symbols | Each byte four dibits, the first in bits 7-6; +3 01, +1 00, -1 10, -3 11 ([m17.md](m17.md) 2) |
++
++**Key-up.** A transmission starts once 5 frames are queued (`HOTSPOT_M17_PREBUFFER`, 200 ms of air), its EoT frame
++is queued, or its first frame has waited 160 ms. Then a 40 ms preamble (one frame of +3 -3, the M17 specification's
++minimum before an LSF), behind whatever idle the provider sends while the transmitter comes up, then the frames back
++to back. The host has no jitter buffer: it writes each network frame as it arrives. The reference modems' preamble
++of 500 ms plus the TX delay doubles as one (about 13 frames come in meanwhile, which is why a host needs an initial
++space of about 15 there). Here the prebuffer does that job in 200 ms, and the queue's 14 free frames cover it: at
++key-up about 5 frames are queued, and at network pace the space stays near 9.
++
++**Running dry.** With the queue empty mid-transmission, the hotspot sends preamble frames while the provider's queue
++runs low, up to 5 (`HOTSPOT_M17_HANG_FRAMES`, 200 ms), then ends the transmission: a network frame that comes late
++carries on in the same transmission, and a call the network drops (no EoT: the host's network watchdog, or its time-out)
++unkeys 200 ms after its last frame. A receiver loses its lock after its flywheel (two frames) and re-enters the call
++late. The EoT frame with nothing behind it ends the transmission at once: off within one frame of it.
++
++**Back to back.** An LSF that doesn't follow a preamble frame (a call queued behind another's EoT while still keyed)
++gets a preamble frame of ours ahead of it, so receivers that look for an LSF behind a preamble find it. A packet
++transmission from the host already starts with a 46 of all 77 (a preamble frame), so it goes out verbatim.
++
++**TX flag** (status bit 01): from the first frame queued, through the prebuffer and the preamble, until the
++transmission has left the air.
++
++**SET_MODE 00 and DMR_ABORT** in M17: nothing queued goes out any more, a transmission ends after the frame on air.
++
++## 6. Air to host
++
++The receiver runs in states 00 and 07: the host switches to 07 only after it has taken the first frame, so uplink
++frames go up in idle too. State 06 (POCSAG) receives without passing anything up.
++
++| Item | Rule |
++|---|---|
++| Patterns | Stream FF5D, packet 75FF, EoT 555D (8 symbols each, one symbol error allowed while locked), and the LSF 55F7 behind the preamble's last 8 symbols (16 symbols, START_ONLY: an LSF only ever follows a preamble) |
++| Search | An LSF, stream or packet pattern without error (one symbol in the 16-symbol LSF pattern) starts a frame; the EoT pattern never does |
++| Frame | 384 hard-decided bits from the sync word, as received, sync errors included |
++| Command | By the pattern that started the frame: 45 LSF, 46 stream, 47 packet |
++| Payload | 01 (a sync was matched where the frame starts) or 00 (flywheel), the 48 bytes, then the RSSI as two bytes, 00 and the raw byte of [mmdvm-protocol.md](mmdvm-protocol.md) 5.4, when the radio knows it (payload 51) |
++| Locked | The next sync is looked for one frame (192 symbols) on. A frame without one still goes up, with byte 0 = 00 and the last command (46 after an LSF). At the third frame time without a sync: M17_LOST (`E0 03 48`) instead, and searching again |
++| EoT | The EoT pattern where a sync is due: M17_EOT (`E0 03 49`), no frame, no M17_LOST after it |
++
++The receiver's timing is the soft modem's; the patterns are found by the framer
++([air-interface.md](air-interface.md) 5). A sync found one or more symbols away from where it was due, after a missed
++one, realigns the receiver: that sends M17_LOST and then the frames from the new sync (the host enters the call again
++late). Frames wait in a queue of 4 (160 ms) for the host link task, which empties it every 5 ms; a full queue drops
++the frame and sets status flag 04 once.
++
++## 7. Memory, contexts and diagnostics
++
++| Resource | Value |
++|---|---|
++| RAM | Its own: about 100 bytes. Its session, framer buffer, transmit queue and uplink queue (1.3 KB on a 32-bit core) live in the simplex DMR engine's data list memory (1,728 bytes), lent while M17 holds the radio, when that engine is idle |
++| Contexts | The host link task opens and closes the session, keys and clears; the provider's task runs the receive hooks and, once keyed, feeds the transmit queue. The queues between them have one producer and one consumer each |
++| Debug link | View section `m17` ([debuglink.md](debuglink.md) 3.7): `hsm17.built avail on tx rx space` and the counters `hsm17.net_frames net_refused tx_keyups tx_frames tx_fill tx_preambles rx_frames rx_flywheel rx_eot rx_lost rx_dropped opens open_fails takes gives` (since boot) |
++
++## 8. Tests and what is not verified
++
++| Test | Covers |
++|---|---|
++| `tests/host/hotspotM17Test.c` | Through mmdvm.c and hotspot.c on a made-up provider, with core/m17's engine on a second one as the far radio: the marker, SET_CONFIG with modes 40 and 42 and any TX hang, the 14-byte status and its space, SET_MODE 07 and 00, a network call (no reply to any frame, the preamble then the frames back to back as written, off within a frame of the EoT, the TX flag throughout, the far radio decoding the call), NAK 4 and NAK 5 with nothing queued lost, the queue running dry with and without a late frame, a packet sent verbatim, back-to-back calls, an RF call in state 00 (45, 46 per frame, 49, no 48, the frames as the far radio coded them), the carrier cut (two flywheel frames, then 48), SET_FREQ during an RF call, DMR and M17 together, the host going away. Also frames recorded from an M17 host, decoded by core/m17 (sync first, MSB first) and sent on air verbatim |
++| `mmdvmTestM17` | The DMR suite (`tests/host/mmdvmTest.c`) with the M17 mode built in: a host that doesn't enable M17 sees no change |
++| `tests/hil/test_hotspot_m17.py` | On the radio, without transmitting: the marker, SET_CONFIG with M17, the 14-byte status with the space once M17 holds the radio, back to DMR |
++
++Not verified:
++
++- Anything on air: the hotspot's transmission at an M17 receiver, an M17 radio's transmission through the hotspot to
++  a host, the transmit pulse and receive margins of the provider ([m17.md](m17.md) 8).
++- With a real host: the startup, a network call, an RF call. The host side is known only from the black-box traces.
++- The prebuffer against real network jitter, and how long a dropped network call keys (200 ms of preamble).
++- DMR and M17 enabled together on a real host: the switch to M17 at SET_MODE 07 and back at SET_MODE 00.
+diff --git a/docs/spec/m17.md b/docs/spec/m17.md
+index 6ff6abc..7341cb0 100644
+--- a/docs/spec/m17.md
++++ b/docs/spec/m17.md
+@@ -11,6 +11,9 @@ air-framed mode, so it needs `P25`, `NXDN` or `YSF` too.
+ Source: the M17 Protocol Specification (spec.m17project.org; the document is GFDL-1.3). Nothing here comes from
+ another implementation. Section names in the code's comments are the specification's chapter names.
+ 
++The MMDVM hotspot's M17 mode ([hotspot-m17.md](hotspot-m17.md)) uses the same physical layer (`M17_AIR_PROFILE_PHY`)
++with its own syncs and hooks: raw frames between the host and the air, none of the FEC or voice below.
++
+ State: host tested only. No M17 transmission has been received from or sent to another M17 radio, hotspot or
+ modem (section 8).
+ 
+diff --git a/docs/spec/mmdvm-protocol.md b/docs/spec/mmdvm-protocol.md
+index e24dba6..9572014 100644
+--- a/docs/spec/mmdvm-protocol.md
++++ b/docs/spec/mmdvm-protocol.md
+@@ -1,11 +1,14 @@
+ <!-- SPDX-License-Identifier: MIT -->
++<!-- Copyright (c) 2026 lyra XE1POC (changes) -->
+ 
+ # The MMDVM modem protocol, as a DMR-only radio must speak it
+ 
+ What a radio acting as an MMDVM modem (a "hotspot") must send and accept so that every host that will talk to it
+ works: standard MMDVM hosts (MMDVMHost, Pi-Star, WPSD) and our bench tools
+ (`tools/bench/`). Written from the public protocol and from what those hosts send and expect.
+-Section 6 lists our own additions (the SFR debug command 0xD5 and the extra status bytes, and the split duplex command
++Builds with `CONFIG_HOTSPOT_M17` are also an M17 modem for an M17-capable host: what that adds (a version
++marker, the M17 mode bit, state and commands, the M17 space at status offset 13) is in [hotspot-m17.md](hotspot-m17.md),
++and the places below that change say so. Section 6 lists our own additions (the SFR debug command 0xD5 and the extra status bytes, and the split duplex command
+ 0xD6). Section 7 is the test list for the host tests and `tools/mmdvm_probe.py`.
+ 
+ Conventions: byte values are hex. "Frame offset" counts from the 0xE0 start byte (offset 0). "Payload offset" counts
+@@ -65,6 +68,7 @@ up to the next 0xE0.
+ | 1D | DMR_START | host to modem, duplex only | none or ACK | no (simplex) |
+ | 1E | DMR_ABORT | host to modem, duplex / SFR | none or ACK | no (simplex) |
+ | 10-13, 20-21, 30-32, 40-41, 45-49, 50 | other modes' data | host to modem | NAK 2 (not enabled) | no |
++| 45-47, 49 | M17 data (`CONFIG_HOTSPOT_M17` builds) | both; 48 M17_LOST modem to host | none on success, NAK on refusal ([hotspot-m17.md](hotspot-m17.md) 5, 6) | only with M17 enabled |
+ | 60-63 | FM_PARAMS1-4 | host to modem, only if FM is configured | ACK (ignored) | only if FM is configured |
+ | 70 | ACK | modem to host | | |
+ | 7F | NAK | modem to host | | |
+@@ -129,6 +133,8 @@ get NAK 2 / NAK 4).
+   earlier buffer overflowed with a long build ID plus a suffix, gotchas 8.11).
+ - SFR capability is announced by the suffix ` SFR TS<in>>TS<out> <framing>` (framing `MS`, `TS` or `BS`), present
+   whenever the firmware has SFR, on or not, giving the slots and framing it would use: e.g. `... SFR TS1>TS2 TS`.
++- `CONFIG_HOTSPOT_M17` builds whose board can carry M17 add ` M17 v1.6.0` after the SFR suffix: the text an M17 host
++  looks for before it uses M17 ([hotspot-m17.md](hotspot-m17.md) 2). It is not a RadioFoundry version.
+ - Split duplex capability is announced by the suffix ` SPLIT<version>` (` SPLIT1`), present whenever the firmware
+   has the extension, role or not (section 6.5).
+ 
+@@ -142,8 +148,8 @@ within a few tens of milliseconds even while transmitting (a standard host reset
+ | Frame offset | Content |
+ | --- | --- |
+ | 0-2 | E0, length, 01 |
+-| 3 | modes enabled: 02 DMR, 20 POCSAG. RadioFoundry sends the modes it was configured with, DMR and POCSAG only. |
+-| 4 | modem state: 00 idle, 02 DMR, 06 POCSAG. |
++| 3 | modes enabled: 02 DMR, 20 POCSAG (40 M17, [hotspot-m17.md](hotspot-m17.md)). RadioFoundry sends the modes it was configured with, DMR and POCSAG only. |
++| 4 | modem state: 00 idle, 02 DMR, 06 POCSAG (07 M17). |
+ | 5 | flags: 01 TX, 02 ADC overflow, 04 RX overflow, 08 TX overflow, 10 lockout, 20 DAC overflow, 40 carrier detect. 80: ours, SFR inbound busy (section 6). |
+ | 6 | D-Star space: 00 |
+ | 7 | DMR slot 1 space |
+@@ -152,7 +158,8 @@ within a few tens of milliseconds even while transmitting (a standard host reset
+ | 10 | P25 space: 00 |
+ | 11 | NXDN space: 00 |
+ | 12 | POCSAG space: 00 or 01, never more (see 2.6) |
+-| 13.. | Ours: the SFR debug bytes, only in SFR mode (section 6) |
++| 13 | M17 space, while the host has M17 enabled ([hotspot-m17.md](hotspot-m17.md) 3); the status is 14 bytes then and the SFR is off |
++| 13.. | Ours: the SFR debug bytes, only in SFR mode (section 6), never while M17 is enabled |
+ 
+ Send 13
+ (length 0D) or 14 bytes. The bench tools read offsets 5, 7, 8 and, from 13 on, the SFR debug bytes.
+@@ -204,9 +211,9 @@ more; the bench tools send 23):
+ | Payload offset | Content | DMR-only radio |
+ | --- | --- | --- |
+ | 0 | flags: 10 debug (the host wants DEBUG frames), 80 simplex | must honor 80 (simplex / duplex, section 3.6 and SFR); 10 gates DEBUG frames; ignore the other bits |
+-| 1 | modes enabled: 02 DMR, 20 POCSAG | honor 02; ignore the others, never NAK for them |
++| 1 | modes enabled: 02 DMR, 20 POCSAG, 40 M17 | honor 02 (and 40 in `CONFIG_HOTSPOT_M17` builds, [hotspot-m17.md](hotspot-m17.md) 4); ignore the others, never NAK for them |
+ | 2 | TX delay, 10 ms units | Accept 0-255 and clamp; may use it as the key-up lead time |
+-| 3 | modem state to enter: 00 idle (a standard host sends 00), 02 DMR (the bench tools send 02), 06 POCSAG | accept 00, 02, 06; NAK 4 for others |
++| 3 | modem state to enter: 00 idle (a standard host sends 00), 02 DMR (the bench tools send 02), 06 POCSAG | accept 00, 02, 06 (and 07 with M17 enabled); NAK 4 for others |
+ | 6 | DMR color code 0-15 | honor; NAK 4 above 15 |
+ | 4-5, 7-22 | other levels and settings | ignore |
+ 
+@@ -226,7 +233,8 @@ Payload: 1 byte, the state. `E0 04 03 <state>`. A standard host doesn't wait for
+ | 02 DMR | Normal hotspot operation. **Must be ACKed even before any SET_CONFIG.** |
+ | 06 POCSAG | ACK and keep receiving DMR but don't pass it up; never transmit pages. Pi-Star enables POCSAG by default; a host can switch to POCSAG mode when a page arrives. Report POCSAG space 00 or 01 so the host never writes page data (it writes only while above 1). |
+ | same as now | ACK, no change. |
+-| 01, 03, 04, 05, 07, 0A and others | NAK 4. |
++| 07 M17 | `CONFIG_HOTSPOT_M17` builds with M17 enabled: ACK, M17 takes the radio ([hotspot-m17.md](hotspot-m17.md) 4). Otherwise NAK 4. |
++| 01, 03, 04, 05, 0A and others | NAK 4. |
+ 
+ A standard host sends SET_MODE idle at startup and when its mode hang expires, and SET_MODE DMR after the first RF frame in idle.
+ 
+@@ -394,7 +402,8 @@ burst (each costs host log I/O and serial time). Optional; not needed by any hos
+ 
+ Hosts only send FM_PARAMS1-4 when FM is configured. The
+ ACK and ignore them even without FM, so a misconfigured host still starts.
+-D-Star, YSF, P25, NXDN, M17 and POCSAG data: NAK 2.
++D-Star, YSF, P25, NXDN, M17 and POCSAG data: NAK 2 (M17 data: see [hotspot-m17.md](hotspot-m17.md) in
++`CONFIG_HOTSPOT_M17` builds).
+ 
+ ## 3. Handshake and timing
+ 
+diff --git a/docs/user/14-hotspot.md b/docs/user/14-hotspot.md
+index 9c650fe..829d743 100644
+--- a/docs/user/14-hotspot.md
++++ b/docs/user/14-hotspot.md
+@@ -1,4 +1,5 @@
+ <!-- SPDX-License-Identifier: MIT -->
++<!-- Copyright (c) 2026 lyra XE1POC (changes) -->
+ 
+ # Hotspot Mode
+ 
+@@ -58,6 +59,50 @@ On Pi-Star style images, choose a USB MMDVM modem on the radio's serial port and
+ The radio reports itself to the host as "RadioFoundry", the radio model (for example "RadioFoundry XR-100UV")
+ and the firmware version.
+ 
++## M17
++
++Radios that have M17 can also be an M17 hotspot ([feature matrix](../feature-matrix.md): built with
++`CONFIG_HOTSPOT_M17`). The radio sends the host's M17 frames on air and passes what it hears to the host; the host
++codes and decodes everything, so the radio's own M17 voice settings play no part. This needs an MMDVMHost with M17
++(the M17 Project's MMDVMHost) and its M17 gateway. Untested on air so far.
++
++For an M17 hotspot, turn DMR off and M17 on. The parts of `MMDVM.ini` that differ from the DMR set-up above:
++
++```
++[DMR]
++Enable=0
++
++[DMR Network]
++Enable=0
++
++[M17]
++Enable=1
++CAN=0
++TXHang=5
++
++[M17 Network]
++Enable=1
++LocalAddress=127.0.0.1
++LocalPort=17011
++GatewayAddress=127.0.0.1
++GatewayPort=17010
++```
++
++- `CAN` is the channel access number radios nearby use (0-15). The host checks it, not the radio: calls with
++  another CAN are not passed to the network, and the host sends its own CAN to the radios.
++- `TXHang` and `[Modem] M17TXLevel` are accepted and not used: the radio unkeys when it has nothing more to send,
++  and M17's deviation is fixed.
++- `[M17 Network]` points at the M17 gateway (its default ports shown). Set the reflector in the gateway.
++- The host's log should show `M17` among the modes (`Modes: ... M17 ...`). If it says "M17 enabled in the host but not
++  in the modem firmware", the radio's image has no M17 hotspot.
++- With DMR and M17 both enabled the radio listens for DMR while idle. M17 calls from the network still go out, and
++  for a few seconds after one the radio hears M17, but an M17 call from a radio nearby is not heard while the hotspot
++  waits on DMR. Turn DMR off for an M17 hotspot.
++- MMDVM SFR is off while M17 is enabled.
++
++The radio reports itself as "RadioFoundry", the model and the firmware version as before, followed by " M17 v1.6.0".
++That text is what an M17 host looks for to use M17; it is not the radio's version.
++
+ ## Starting
+ 
+ The radio enters hotspot mode by itself when the host opens the port and sends its first MMDVM request. The screen
+diff --git a/tests/hil/features.toml b/tests/hil/features.toml
+index 7b323b7..2b2ab66 100644
+--- a/tests/hil/features.toml
++++ b/tests/hil/features.toml
+@@ -329,6 +329,11 @@ switch = "HOTSPOT"
+ spec = "docs/spec/mmdvm-protocol.md"
+ source = ["core/hotspot", "core/hostlink", "docs/spec/mmdvm-protocol.md"]
+ 
++[feature.hotspot_m17]
++switch = "HOTSPOT_M17"
++spec = "docs/spec/hotspot-m17.md"
++source = ["core/hotspot", "core/air", "core/m17/m17_engine.h", "docs/spec/hotspot-m17.md"]
++
+ [feature.split_duplex]
+ switch = "HOTSPOT_SPLIT"
+ spec = "docs/spec/split-duplex.md"
+diff --git a/tests/hil/test_hotspot_m17.py b/tests/hil/test_hotspot_m17.py
+new file mode 100644
+index 0000000..d440a1a
+--- /dev/null
++++ b/tests/hil/test_hotspot_m17.py
+@@ -0,0 +1,67 @@
++# SPDX-License-Identifier: GPL-3.0-or-later
++# Copyright (c) 2026 lyra XE1POC
++"""The MMDVM hotspot's M17 mode without transmitting (docs/spec/hotspot-m17.md): the version marker, SET_CONFIG with
++M17 alone, the 14-byte status with the M17 space once M17 holds the radio (the debug link's hsm17.on), and back to
++DMR with a DMR-only SET_CONFIG. No SET_FREQ and no M17 frame is sent, so the radio's keying is never armed and
++nothing goes on air; --allow-rf is not needed."""
++import time
++
++import pytest
++
++from rfoundry_hil import skip
++
++GET_VERSION, GET_STATUS, SET_CONFIG, SET_MODE = 0x00, 0x01, 0x02, 0x03
++
++
++def config(modes):
++    # A host's 23 bytes: simplex, the modes, TX delay 100 ms, state 00, CC 1, M17 level 80 and TX hang 5 at 21 and 22
++    return bytes([0x80, modes, 0x0A, 0x00, 0x80, 0x80, 0x01, 0x00, 0x80, 0x80, 0x80, 0x80,
++                  0x80, 0x80, 0x80, 0x80, 0x04, 0x80, 0x80, 0x05, 0x05, 0x80, 0x05])
++
++
++@pytest.mark.feature("hotspot_m17")
++def test_hotspot_m17_status(radio):
++    if "HOTSPOT_M17" not in radio.features():
++        skip("not_built", "built without the hotspot's M17 mode")
++    if radio.view(["m17"]).get("hsm17.avail") != "1":
++        skip("no_hw", "the board's air interface provider doesn't fit M17")
++    import mmdvm_probe
++    with radio.released() as port:
++        link = mmdvm_probe.Link(port, dtr=False)
++        try:
++            kind, f = link.request(GET_VERSION, timeout=2.0)
++            assert kind == "reply" and b"v1.6." in f, f"GET_VERSION: {kind} {f!r}"
++            assert b" ModeOffsets" not in f and b" Lights" not in f, f
++            kind, f = link.request(SET_CONFIG, config(0x40))
++            assert kind == "ack", f"SET_CONFIG modes 40: {kind} {f!r}"
++            kind, f = link.request(SET_MODE, b"\x00")
++            assert kind == "ack", f"SET_MODE 00: {kind} {f!r}"
++            # Once M17 holds the radio: 14 bytes, offset 13 the M17 space, no DMR space at offset 8
++            space = 0
++            for _ in range(8):
++                kind, f = link.request(GET_STATUS, timeout=1.0)
++                assert kind == "reply" and len(f) == 14, f"GET_STATUS: {kind} {f!r}"
++                space = f[13]
++                if space > 0 and f[8] == 0:
++                    break
++                time.sleep(0.25)
++            assert space >= 2 and f[3] == 0x40 and f[4] == 0 and not (f[5] & 0x01), f"GET_STATUS: {f.hex()}"
++            v = radio.view(["m17"])
++            assert v.get("hsm17.on") == "1" and int(v.get("hsm17.opens", "0")) >= 1, v
++            # SET_MODE 07 taken, then DMR alone gives the radio back: 13 bytes again
++            kind, f = link.request(SET_MODE, b"\x07")
++            assert kind == "ack", f"SET_MODE 07: {kind} {f!r}"
++            kind, f = link.request(SET_CONFIG, config(0x02))
++            assert kind == "ack", f"SET_CONFIG modes 02: {kind} {f!r}"
++            for _ in range(8):
++                kind, f = link.request(GET_STATUS, timeout=1.0)
++                if kind == "reply" and len(f) == 13 and f[8] > 0:
++                    break
++                time.sleep(0.25)
++            assert kind == "reply" and len(f) == 13 and f[8] > 0, f"GET_STATUS: {kind} {f!r}"
++            assert radio.view(["m17"]).get("hsm17.on") == "0"
++        finally:
++            link.s.close()
++    radio.link.hotspot_exit()
++    radio.wait_for(lambda x: x.get("hostlink") == "idle", 5, sections=("hotspot",), what="hotspot left")
++    radio.wait_for(lambda x: x.get("hotspot") == "0", 5, what="radio core back from hotspot")
+diff --git a/tests/host/Makefile b/tests/host/Makefile
+index c1ce488..bb14bcc 100644
+--- a/tests/host/Makefile
++++ b/tests/host/Makefile
+@@ -1122,6 +1122,27 @@ run: run-mmdvm
+ run-mmdvm: mmdvmTest
+ 	./mmdvmTest
+ 
++# The hotspot's M17 mode (CONFIG_HOTSPOT_M17, core/hotspot/hotspotM17.c, docs/spec/hotspot-m17.md) through mmdvm.c and
++# hotspot.c on a made-up air interface provider, against core/m17's engine as the far radio; and the DMR suite again
++# with the M17 mode built in but not registered (a host that never enables M17 sees nothing new)
++HSM17F  := -DCONFIG_HOTSPOT_M17=1 -DCONFIG_AIR=1 -DCONFIG_M17=1
++HSM17   := $(CORE)/hotspot/hotspotM17.c $(CORE)/air/air_session.c $(CORE)/air/air_framer.c
++HSM17T  := hotspotM17Test.c $(HSM17) $(M17) $(FEC) $(CORE)/hotspot/mmdvm.c $(CORE)/hotspot/hotspot.c \
++           $(CORE)/hotspot/hotspotUplink.c $(CORE)/hotspot/hotspotData.c $(FRAME) $(CORE)/dmr/call/dmr_lc.c
++TESTS   += hotspotM17Test mmdvmTestM17
++
++hotspotM17Test: $(HSM17T) $(wildcard $(CORE)/hotspot/*.h $(CORE)/air/*.h $(CORE)/m17/*.h)
++	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow $(HSM17F) -o $@ $(HSM17T) -lm
++
++mmdvmTestM17: $(MMDVM) $(HSM17) $(wildcard $(CORE)/hotspot/*.h $(CORE)/air/*.h)
++	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow $(HSM17F) -o $@ $(MMDVM) $(HSM17)
++
++run: run-hsm17
++run-hsm17: hotspotM17Test mmdvmTestM17
++	./hotspotM17Test
++	./mmdvmTestM17
++.PHONY: run-hsm17
++
+ # The hotspot's SFR mode (core/hotspot/hotspotSfr.c on core/dmr/sfrRunner.c and sfr.c) through mmdvm.c and hotspot.c,
+ # against the simulated modem
+ HSFR    := hotspotSfrTest.c $(CORE)/hotspot/hotspotSfr.c $(CORE)/dmr/sfrRunner.c $(CORE)/dmr/sfr.c \
+diff --git a/tests/host/hotspotM17Test.c b/tests/host/hotspotM17Test.c
+new file mode 100644
+index 0000000..146bfbb
+--- /dev/null
++++ b/tests/host/hotspotM17Test.c
+@@ -0,0 +1,987 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// Copyright (c) 2026 lyra XE1POC
++// Host test of the MMDVM hotspot's M17 mode (core/hotspot/hotspotM17.c, docs/spec/hotspot-m17.md) through mmdvm.c
++// and hotspot.c, on two made-up air interface providers whose transmit queues feed each other's receivers 30 ms at a
++// time: the hotspot on one, an M17 radio on the other (core/m17's engine, which decodes and codes independently of
++// the hotspot, which does neither). The modem test list of the M17 supplement to the MMDVM protocol is followed where
++// a host can check it; frames recorded from an M17 host check that our framing reads its bytes as it means them.
++#include <stdio.h>
++#include <string.h>
++#include "hotspot/mmdvm.h"
++#include "hotspot/hotspot.h"
++#include "hotspot/hotspotM17.h"
++#include "m17/m17_engine.h"
++#include "m17/m17_frame.h"
++#include "air/air_syms.h"
++
++static int failures;
++#define CHECK(cond) do { if (!(cond)) { printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); failures++; } } while (0)
++
++// ---- Frames from the radio to the host ----
++
++#define MAX_OUT 600
++static struct { uint8_t b[MMDVM_FRAME_MAX]; size_t len; } out[MAX_OUT];
++static int out_count;
++
++static void io_write(const uint8_t *buf, size_t len)
++{
++	if (out_count < MAX_OUT) {
++		memcpy(out[out_count].b, buf, len);
++		out[out_count].len = len;
++		out_count++;
++	}
++}
++
++static const mmdvm_io_t io = { .write = io_write, .description = "RadioFoundry Test 0123abcd" };
++
++static int count_out(uint8_t cmd)
++{
++	int n = 0;
++
++	for (int i = 0; i < out_count; i++) {
++		n += out[i].b[2] == cmd;
++	}
++	return n;
++}
++
++static bool nak_for(uint8_t cmd, uint8_t reason)
++{
++	for (int i = 0; i < out_count; i++) {
++		if ((out[i].b[2] == MMDVM_NAK) && (out[i].b[3] == cmd) && (out[i].b[4] == reason)) {
++			return true;
++		}
++	}
++	return false;
++}
++
++static bool answered(uint8_t cmd)
++{
++	for (int i = 0; i < out_count; i++) {
++		if (((out[i].b[2] == MMDVM_NAK) || (out[i].b[2] == MMDVM_ACK)) && (out[i].b[3] == cmd)) {
++			return true;
++		}
++	}
++	return false;
++}
++
++static bool ack_for(uint8_t cmd)
++{
++	for (int i = 0; i < out_count; i++) {
++		if ((out[i].b[2] == MMDVM_ACK) && (out[i].b[3] == cmd)) {
++			return true;
++		}
++	}
++	return false;
++}
++
++// ---- Fake DMR modem and radio core (the DMR side only has to start and stop) ----
++
++static struct { int starts, stops; bool started; } m;
++
++static bool f_start(const dmr_config_t *cfg, dmr_event_cb_t cb, void *ctx) { m.starts++; m.started = true; return true; }
++static void f_stop(void) { m.stops++; m.started = false; }
++static void f_configure(const dmr_config_t *cfg) { }
++static void f_rx_restart(void) { }
++static void f_rx_lock_slot(int8_t ts) { }
++static bool f_tx_begin(dmr_timing_t t, int8_t ts, dmr_access_t a) { return true; }
++static bool f_tx_queue(const dmr_tx_burst_t *b) { return true; }
++static uint8_t f_tx_queue_space(void) { return 8; }
++static void f_tx_end(void) { }
++static void f_tx_abort(void) { }
++static void f_set_embedded_lc(const uint8_t lc[9]) { }
++static void f_set_cc_filter(int8_t cc) { }
++static bool f_is_transmitting(void) { return false; }
++
++static const hal_dmr_modem_t fake_modem = {
++	.start = f_start, .stop = f_stop, .configure = f_configure, .rx_restart = f_rx_restart,
++	.rx_lock_slot = f_rx_lock_slot, .tx_begin = f_tx_begin, .tx_queue = f_tx_queue,
++	.tx_queue_space = f_tx_queue_space, .tx_end = f_tx_end, .tx_abort = f_tx_abort,
++	.set_embedded_lc = f_set_embedded_lc, .set_cc_filter = f_set_cc_filter, .is_transmitting = f_is_transmitting,
++};
++
++static int leaves;
++static bool r_enter(uint32_t rx) { return true; }
++static bool r_set_freq(uint32_t rx, uint32_t tx) { return true; }
++static void r_set_power(uint8_t level) { }
++static void r_leave(void) { leaves++; }
++static const hotspot_radio_ops_t radio_ops = {
++	.enter = r_enter, .set_freq = r_set_freq, .set_power = r_set_power, .leave = r_leave,
++};
++
++// ---- Two providers: 0 the hotspot's, 1 the far radio's ----
++
++#define CHUNK		144
++#define DEPTH		4
++#define CAPTURE		(48 * 400)
++typedef struct {
++	air_event_cb_t cb;
++	void *ctx;
++	bool open, on, begun_ev;
++	air_tx_chunk_t q[DEPTH];
++	uint8_t qn;
++	uint32_t now_us, underruns, opens;
++	// What it put on air in its transmissions (whole bytes: every chunk is a multiple of four symbols here)
++	uint8_t cap[CAPTURE];
++	uint32_t cap_n;
++	uint32_t keyups, unkeys;
++} prov_t;
++static prov_t prov[2];
++
++static void ev(prov_t *p, uint8_t kind, const air_chunk_t *c)
++{
++	air_event_t e = { .kind = kind, .t_us = p->now_us, .chunk = c };
++
++	if (p->cb) {
++		p->cb(&e, p->ctx);
++	}
++}
++
++static void deliver(prov_t *to, const uint8_t *syms, uint16_t n)
++{
++	int8_t soft[CHUNK];
++	air_chunk_t c = { .t_us = to->now_us, .nsyms = n, .sync_at = -1, .hard = syms, .soft = soft };
++
++	for (uint16_t i = 0; i < n; i++) {
++		soft[i] = (int8_t)(air_sym_level(air_sym_get(syms, i)) * AIR_SOFT_OUTER / 3);
++	}
++	if (to->open && !to->on) {
++		ev(to, AIR_EV_RX, &c);
++	}
++}
++
++static void capture(prov_t *p, const uint8_t *syms, uint16_t n)
++{
++	for (uint16_t i = 0; i < n / 4 && p->cap_n < CAPTURE; i++) {
++		p->cap[p->cap_n++] = syms[i];
++	}
++}
++
++// 30 ms of air: a transmitter sends a chunk to the other side; with nobody sending, a receiver hears a steady +1
++// (no sync pattern matches it, so nothing locks by chance)
++static void step(uint8_t i)
++{
++	prov_t *p = &prov[i], *far = &prov[i ^ 1];
++
++	p->now_us += 30000;
++	if (!p->on) {
++		if (!far->on) {
++			static const uint8_t quiet[CHUNK / 4];
++
++			deliver(p, quiet, CHUNK);
++		}
++		return;
++	}
++	if (!p->begun_ev) {
++		p->begun_ev = true;
++		p->keyups++;
++		ev(p, AIR_EV_TX_STARTED, NULL);
++	}
++	if (!p->qn) {
++		uint8_t idle[CHUNK / 4];
++
++		memset(idle, M17_PREAMBLE_BYTE, sizeof(idle));
++		p->underruns++;
++		capture(p, idle, CHUNK);
++		deliver(far, idle, CHUNK);
++		ev(p, AIR_EV_TX_UNDERRUN, NULL);
++		return;
++	}
++	air_tx_chunk_t c = p->q[0];
++
++	memmove(p->q, p->q + 1, (size_t)(--p->qn) * sizeof(c));
++	capture(p, c.syms, c.nsyms);
++	deliver(far, c.syms, c.nsyms);
++	if (c.flags & AIR_TX_LAST) {
++		p->on = false;
++		p->unkeys++;
++		ev(p, AIR_EV_TX_DONE, NULL);
++	} else {
++		ev(p, AIR_EV_TX_SPACE, NULL);
++	}
++}
++
++static uint32_t p_fit(const air_profile_t *pr) { return pr->sym_rate == 4800 ? AIR_FIT_RX | AIR_FIT_TX | AIR_FIT_SOFT : 0; }
++static bool p_open(uint8_t i, air_event_cb_t cb, void *ctx)
++{
++	prov[i].cb = cb;
++	prov[i].ctx = ctx;
++	prov[i].open = true;
++	prov[i].on = false;
++	prov[i].qn = 0;
++	prov[i].opens++;
++	return true;
++}
++static void p_close(uint8_t i) { prov[i].open = prov[i].on = false; prov[i].cb = NULL; prov[i].qn = 0; }
++static bool p_begin(uint8_t i) { if (!prov[i].qn) return false; prov[i].on = true; prov[i].begun_ev = false; return true; }
++static bool p_queue(uint8_t i, const air_tx_chunk_t *c)
++{
++	if (prov[i].qn == DEPTH) {
++		return false;
++	}
++	prov[i].q[prov[i].qn++] = *c;
++	return true;
++}
++static void p_end(uint8_t i) { if (prov[i].qn) prov[i].q[prov[i].qn - 1].flags |= AIR_TX_LAST; }
++static void p_abort(uint8_t i)
++{
++	bool was = prov[i].on;
++
++	prov[i].qn = 0;
++	prov[i].on = false;
++	if (was) {
++		prov[i].unkeys++;
++	}
++	ev(&prov[i], AIR_EV_TX_DONE, NULL);
++}
++
++#define PROVIDER(i) \
++	static bool open##i(const air_profile_t *pr, air_event_cb_t cb, void *ctx) { (void)pr; return p_open(i, cb, ctx); } \
++	static void close##i(void) { p_close(i); } \
++	static void restart##i(void) { } \
++	static bool begin##i(void) { return p_begin(i); } \
++	static bool queue##i(const air_tx_chunk_t *c) { return p_queue(i, c); } \
++	static uint8_t space##i(void) { return (uint8_t)(DEPTH - prov[i].qn); } \
++	static void end##i(void) { p_end(i); } \
++	static void abort##i(void) { p_abort(i); } \
++	static uint32_t now##i(void) { return prov[i].now_us; } \
++	static hal_air_t air##i = { p_fit, open##i, close##i, restart##i, begin##i, queue##i, space##i, end##i, abort##i, \
++				    now##i, NULL, NULL, NULL, NULL, CHUNK, DEPTH, 60, 100 };
++PROVIDER(0)
++PROVIDER(1)
++
++// ---- The far radio: core/m17's engine ----
++
++#define VMAX	200
++static struct {
++	m17_engine_t e;
++	unsigned starts, ends, nvoice;
++	m17_call_t call;
++	unsigned made, taken;
++} far;
++
++static void h_start(const m17_call_t *c, void *ctx) { far.starts++; far.call = *c; }
++static void h_end(void *ctx) { far.ends++; }
++static void h_voice(const uint8_t d[M17_STREAM_BYTES], void *ctx) { far.nvoice++; }
++static void pattern(unsigned k, uint8_t d[M17_STREAM_BYTES])
++{
++	for (int i = 0; i < M17_STREAM_BYTES; i++) {
++		d[i] = (uint8_t)(k * 7 + i + 1);
++	}
++}
++static bool h_tx(uint8_t d[M17_STREAM_BYTES], void *ctx)
++{
++	if (far.taken == far.made) {
++		return false;
++	}
++	pattern(far.taken++, d);
++	return true;
++}
++static const m17_engine_hooks_t hooks = { h_start, h_voice, h_end, h_tx };
++
++static void far_begin(void)
++{
++	m17_engine_cfg_t cfg = { .rx_can = M17_CAN_ANY, .tx_can = 0, .src = m17_addr_encode("N0CALL"),
++				 .dst = m17_dest_encode("ALL") };
++
++	memset(&far, 0, sizeof(far));
++	CHECK(m17_engine_begin(&far.e, &air1, &cfg, &hooks, NULL));
++}
++
++// ---- Time and the host ----
++
++static uint32_t now = 1000;
++static uint32_t air_ms;
++
++// Run t ms: the host link polls every 5 ms, the air moves every 30 ms
++static void run(uint32_t ms)
++{
++	for (uint32_t t = 0; t < ms; t += 5) {
++		now += 5;
++		air_ms += 5;
++		if (air_ms >= 30) {
++			air_ms -= 30;
++			step(0);
++			step(1);
++		}
++		mmdvm_poll(now);
++	}
++}
++
++static void host(uint8_t cmd, const uint8_t *payload, uint8_t len)
++{
++	uint8_t f[MMDVM_FRAME_MAX];
++
++	f[0] = 0xE0;
++	f[1] = (uint8_t)(len + 3);
++	f[2] = cmd;
++	if (len > 0) {
++		memcpy(f + 3, payload, len);
++	}
++	mmdvm_frame(f, (uint16_t)(len + 3), now);
++}
++
++static void m17_frame_to_modem(uint8_t cmd, const uint8_t *frame)
++{
++	uint8_t p[1 + 48];
++
++	p[0] = 0;
++	memcpy(p + 1, frame, 48);
++	host(cmd, p, sizeof(p));
++}
++
++static void set_mode(uint8_t mode)
++{
++	host(MMDVM_SET_MODE, &mode, 1);
++}
++
++// The status reply's bytes, length in *len
++static const uint8_t *status(size_t *len)
++{
++	int before = out_count;
++
++	host(MMDVM_GET_STATUS, NULL, 0);
++	CHECK(out_count == before + 1 && out[before].b[2] == MMDVM_GET_STATUS);
++	*len = out[before].len;
++	return out[before].b;
++}
++
++// A host's SET_CONFIG (23 bytes, as in the traces: simplex, TX delay 100 ms, CC 1, M17 level 80, TX hang hang)
++static void set_config(uint8_t modes, uint8_t hang)
++{
++	uint8_t p[23] = { 0x80, modes, 0x0A, 0x00, 0x80, 0x80, 0x01, 0x00, 0x80, 0x80, 0x80, 0x80,
++			  0x80, 0x80, 0x80, 0x80, 0x04, 0x80, 0x80, 0x05, 0x05, 0x80, hang };
++
++	host(MMDVM_SET_CONFIG, p, sizeof(p));
++}
++
++static void start(uint8_t modes)
++{
++	static const uint8_t freq[14] = { 0x00, 0x50, 0x2E, 0xE5, 0x19, 0x50, 0x2E, 0xE5, 0x19, 0x00, 0x40, 0x0E, 0xCF, 0x19 };
++
++	mmdvm_end();
++	memset(prov, 0, sizeof(prov));
++	memset(&m, 0, sizeof(m));
++	hotspot_init(&fake_modem, mmdvm_send);
++	hotspot_set_radio(&radio_ops);
++	mmdvm_init(&io);
++	hotspot_m17_init(&air0, mmdvm_send);
++	far_begin();
++	out_count = 0;
++	host(MMDVM_GET_VERSION, NULL, 0);
++	host(MMDVM_SET_FREQ, freq, sizeof(freq));
++	set_config(modes, 5);
++	set_mode(MMDVM_MODE_IDLE);
++	run(50);
++	out_count = 0;
++}
++
++// ---- Frames ----
++
++static uint8_t lsf[M17_LSF_BYTES];
++
++static void make_lsf(const char *src, uint16_t type)
++{
++	m17_lsf_t l = { .dst = m17_dest_encode("ALL"), .src = m17_addr_encode(src), .type = type };
++
++	m17_lsf_pack(&l, lsf);
++}
++
++static void stream(unsigned fn, bool last, uint8_t f[48])
++{
++	uint8_t d[M17_STREAM_BYTES];
++
++	pattern(fn, d);
++	m17_stream_frame(lsf, (uint8_t)(fn % 6u), (uint16_t)(fn | (last ? 0x8000u : 0)), d, f);
++}
++
++// Where the n bytes at b sit in what provider p put on air, -1 if not there
++static int find(const prov_t *p, const uint8_t *b, uint32_t n, uint32_t from)
++{
++	for (uint32_t i = from; i + n <= p->cap_n; i++) {
++		if (memcmp(p->cap + i, b, n) == 0) {
++			return (int)i;
++		}
++	}
++	return -1;
++}
++
++// ---- Frames an M17 host wrote in a recorded network call: its LSF (source OH6HL to OH6HL) and stream frames 0-5 ----
++
++static const struct { uint8_t cmd; uint8_t f[48]; } trace[7] = {
++	{ 0x45, {
++		0x55, 0xF7, 0xD7, 0xBD, 0xEA, 0x70, 0xA2, 0xF7, 0xA4, 0x6A, 0xFB, 0x46,
++		0x96, 0x90, 0x8A, 0x80, 0xE5, 0x47, 0x06, 0xC8, 0x5C, 0x47, 0x93, 0x09,
++		0xE8, 0x76, 0x70, 0x25, 0x35, 0xDA, 0x94, 0xF8, 0xD8, 0xF2, 0x19, 0x8D,
++		0xD0, 0x80, 0xF2, 0x30, 0x87, 0x13, 0x77, 0x3C, 0x6D, 0x09, 0x78, 0xC2,
++	} },
++	{ 0x46, {
++		0xFF, 0x5D, 0xD0, 0xA9, 0xD2, 0x98, 0x84, 0xEE, 0xA4, 0x70, 0x7F, 0x4D,
++		0xD4, 0x57, 0x1B, 0xBB, 0x5E, 0xFC, 0x01, 0x54, 0x9E, 0xB2, 0x31, 0x4C,
++		0xEB, 0x6D, 0x59, 0x0D, 0x5E, 0xBB, 0x5F, 0xEA, 0x94, 0x77, 0x61, 0xE9,
++		0xBF, 0x5A, 0x83, 0xF1, 0x77, 0x01, 0xC9, 0x96, 0x73, 0x7B, 0x27, 0xC4,
++	} },
++	{ 0x46, {
++		0xFF, 0x5D, 0x3E, 0x77, 0xE0, 0x3B, 0x99, 0x75, 0x8B, 0xEA, 0x69, 0x1E,
++		0x43, 0x81, 0xC4, 0xBD, 0xF0, 0xD5, 0x89, 0x5D, 0x36, 0xF6, 0x48, 0xE8,
++		0x32, 0xA5, 0xCF, 0x66, 0x4C, 0x5A, 0x71, 0x7B, 0xD4, 0x2A, 0x2F, 0xDF,
++		0xF4, 0xA9, 0xE1, 0x8D, 0x51, 0xEC, 0x50, 0x5A, 0x70, 0x31, 0xBD, 0x9D,
++	} },
++	{ 0x46, {
++		0xFF, 0x5D, 0x8E, 0xF3, 0x72, 0x0D, 0x09, 0xE8, 0x07, 0x67, 0x8A, 0x2A,
++		0x12, 0x08, 0x70, 0x0E, 0x11, 0x72, 0xAC, 0xBE, 0x53, 0x87, 0xA0, 0x98,
++		0xB1, 0x33, 0xC4, 0xD4, 0xBF, 0x72, 0xAE, 0xC5, 0x79, 0x2A, 0x1E, 0x92,
++		0xC6, 0x61, 0xD1, 0x69, 0x69, 0x46, 0x3C, 0xAC, 0x5F, 0xB7, 0xE7, 0x1B,
++	} },
++	{ 0x46, {
++		0xFF, 0x5D, 0x80, 0x25, 0xE8, 0xAE, 0x94, 0xF1, 0xC4, 0x6D, 0xAC, 0xDA,
++		0x14, 0x17, 0xF7, 0xA8, 0x5E, 0x5B, 0x2F, 0xFE, 0x72, 0xE3, 0xB1, 0x18,
++		0x5D, 0xAC, 0x22, 0x67, 0x9C, 0xD3, 0x90, 0xFA, 0x21, 0x37, 0x69, 0x85,
++		0x9C, 0x98, 0xB9, 0x2B, 0xBF, 0x19, 0x2E, 0x66, 0x09, 0x69, 0x34, 0xC5,
++	} },
++	{ 0x46, {
++		0xFF, 0x5D, 0x9A, 0x23, 0x3C, 0xA2, 0x18, 0xF8, 0x5A, 0xE6, 0xBF, 0x4A,
++		0x01, 0x9E, 0x6B, 0x04, 0xFC, 0x7E, 0x2E, 0xD9, 0x14, 0x07, 0x54, 0x7D,
++		0xFE, 0x09, 0x85, 0x46, 0x7D, 0xDA, 0x5D, 0x33, 0x7C, 0x9F, 0x58, 0xF4,
++		0xC6, 0x1A, 0xC9, 0x03, 0xA5, 0x71, 0x12, 0x58, 0x67, 0x35, 0x30, 0xD9,
++	} },
++	{ 0x46, {
++		0xFF, 0x5D, 0xD8, 0xB9, 0x22, 0x04, 0x20, 0x6B, 0x41, 0x7C, 0xED, 0x19,
++		0xD6, 0x0A, 0xE6, 0x82, 0xD3, 0x59, 0xAF, 0xDB, 0x91, 0x46, 0x05, 0x49,
++		0xA9, 0xC5, 0x63, 0x8F, 0x9E, 0xB9, 0xB4, 0xAF, 0x35, 0xCB, 0x14, 0xC4,
++		0x8C, 0xE1, 0xBB, 0xFB, 0x27, 0xE8, 0x0A, 0x34, 0x34, 0x2E, 0x60, 0xC3,
++	} },
++};
++
++// The host's frames are what core/m17 puts on air: sync word first, then the payload bits MSB first, randomized
++// and interleaved, so its decoder reads them (the host does the coding, the radio none)
++static void test_trace_frames(void)
++{
++	m17_work_t w;
++	uint8_t l[M17_LSF_BYTES];
++	m17_lsf_t f;
++	char cs[M17_CALLSIGN_LEN + 1];
++
++	CHECK(m17_lsf_decode(trace[0].f, NULL, &w, l) == 0);
++	CHECK(m17_lsf_unpack(l, &f));
++	m17_addr_decode(f.src, cs);
++	CHECK(strcmp(cs, "OH6HL") == 0);
++	m17_addr_decode(f.dst, cs);
++	CHECK(strcmp(cs, "OH6HL") == 0);
++	CHECK((f.type & M17_TYPE_STREAM) && M17_TYPE_DT(f.type) == M17_DT_VOICE && M17_TYPE_CAN(f.type) == 0);
++	for (unsigned k = 1; k < 7; k++) {
++		m17_stream_t s;
++
++		m17_stream_decode(trace[k].f, NULL, &w, &s);
++		CHECK(s.lich_ok && s.fn == k - 1 && s.errs == 0 && (s.lich[5] >> 5) == (k - 1) % 6);
++	}
++}
++
++// Test list 1-4: the version marker, SET_CONFIG with M17, the 14-byte status and its space, SET_MODE 07
++static void test_setup(void)
++{
++	start(MMDVM_MODE_BIT_M17);
++
++	// 1: "v1.6." in the description, which stays printable ASCII of at most 120 bytes
++	host(MMDVM_GET_VERSION, NULL, 0);
++	CHECK(out_count == 1 && out[0].b[2] == MMDVM_GET_VERSION && out[0].b[3] == 1);
++	size_t dl = out[0].len - 4;
++	char d[MMDVM_FRAME_MAX];
++
++	memcpy(d, out[0].b + 4, dl);
++	d[dl] = '\0';
++	CHECK(dl <= 120 && strlen(d) == dl && strstr(d, "v1.6.") != NULL);
++	CHECK(strstr(d, " ModeOffsets") == NULL && strstr(d, " Lights") == NULL);
++
++	// 2: modes 42 and 40 ACKed, whatever the TX hang at offset 22
++	out_count = 0;
++	set_config(MMDVM_MODE_BIT_DMR | MMDVM_MODE_BIT_M17, 0xFF);
++	CHECK(out_count == 1 && ack_for(MMDVM_SET_CONFIG));
++	out_count = 0;
++	set_config(MMDVM_MODE_BIT_M17, 5);
++	CHECK(out_count == 1 && ack_for(MMDVM_SET_CONFIG));
++	run(20);
++
++	// 3: 14 bytes, offset 13 the M17 space: the ring less the margin; modes byte with M17, idle
++	size_t n;
++	const uint8_t *s = status(&n);
++
++	CHECK(n == 14 && s[1] == 14 && s[3] == MMDVM_MODE_BIT_M17 && s[4] == MMDVM_MODE_IDLE);
++	CHECK(s[13] == HOTSPOT_M17_RING - HOTSPOT_M17_SPACE_MARGIN && s[13] <= HOTSPOT_M17_RING - 2);
++	CHECK(s[8] == 0);		// no DMR frames: M17 holds the radio
++	CHECK(hotspot_m17_on() && m.stops >= 1 && prov[0].open);
++
++	// 4: 07 ACKed and the state reads 07; 00 back to idle
++	out_count = 0;
++	set_mode(MMDVM_MODE_M17);
++	CHECK(ack_for(MMDVM_SET_MODE));
++	s = status(&n);
++	CHECK(s[4] == MMDVM_MODE_M17);
++	set_mode(MMDVM_MODE_IDLE);
++	s = status(&n);
++	CHECK(s[4] == MMDVM_MODE_IDLE);
++
++	// DMR alone: the status as before M17 (13 bytes), SET_MODE 07 refused with 4, the M17 commands with 2
++	set_config(MMDVM_MODE_BIT_DMR, 5);
++	run(20);
++	out_count = 0;
++	s = status(&n);
++	CHECK(n == 13 && s[3] == MMDVM_MODE_BIT_DMR && !hotspot_m17_on() && m.started && !prov[0].open);
++	set_mode(MMDVM_MODE_M17);
++	CHECK(nak_for(MMDVM_SET_MODE, MMDVM_NAK_INVALID));
++	uint8_t f[48];
++
++	make_lsf("N0CALL", M17_TYPE_VOICE(0));
++	m17_lsf_frame(lsf, f);
++	m17_frame_to_modem(MMDVM_M17_LINK_SETUP, f);
++	CHECK(nak_for(MMDVM_M17_LINK_SETUP, MMDVM_NAK_WRONG_MODE));
++}
++
++// Test list 5, 6, 8: a network call 45, 46 x n, 49, paced as a host paces it: no reply to any frame; on air the
++// preamble, then the frames back to back as written, the transmitter off within a frame of the EoT; the TX flag from
++// the 45 to then. The far radio hears the call
++static void test_net_call(void)
++{
++	enum { N = 30 };
++	uint8_t f[N + 2][48];
++	size_t n;
++	const uint8_t *s;
++	bool tx_all = true;
++
++	start(MMDVM_MODE_BIT_M17);
++	make_lsf("N0CALL", M17_TYPE_VOICE(0));
++	m17_lsf_frame(lsf, f[0]);
++	for (unsigned k = 0; k < N; k++) {
++		stream(k, k == N - 1, f[1 + k]);
++	}
++	m17_eot_frame(f[N + 1]);
++
++	set_mode(MMDVM_MODE_M17);
++	out_count = 0;
++	m17_frame_to_modem(MMDVM_M17_LINK_SETUP, f[0]);
++	s = status(&n);
++	CHECK(s[5] & MMDVM_STATUS_TX);		// from the moment the 45 is taken
++	run(10);
++	for (unsigned k = 0; k < N; k++) {
++		m17_frame_to_modem(MMDVM_M17_STREAM, f[1 + k]);
++		if (k == N - 1) {
++			m17_frame_to_modem(MMDVM_M17_EOT, f[N + 1]);
++		}
++		run(40);
++		s = status(&n);
++		tx_all = tx_all && (s[5] & MMDVM_STATUS_TX);
++		CHECK(s[13] >= 2);		// the host never runs out of space at network pace
++	}
++	CHECK(tx_all);
++	CHECK(!answered(MMDVM_M17_LINK_SETUP) && !answered(MMDVM_M17_STREAM) && !answered(MMDVM_M17_EOT));
++	run(400);
++	s = status(&n);
++	CHECK(!(s[5] & MMDVM_STATUS_TX) && s[13] == HOTSPOT_M17_RING - HOTSPOT_M17_SPACE_MARGIN);
++	CHECK(prov[0].keyups == 1 && prov[0].unkeys == 1 && prov[0].underruns == 0);
++
++	// On air: the preamble, then every frame in order with nothing between, then at most a frame to the unkey
++	int at = find(&prov[0], f[0], 48, 0);
++
++	CHECK(at >= 48);
++	for (int i = 0; i < at; i++) {
++		CHECK(prov[0].cap[i] == M17_PREAMBLE_BYTE);
++	}
++	for (unsigned k = 0; at >= 0 && k < N + 2; k++) {
++		CHECK(memcmp(prov[0].cap + at + 48 * k, f[k], 48) == 0);
++	}
++	CHECK(at >= 0 && prov[0].cap_n - (uint32_t)(at + 48 * (N + 2)) < 48);
++
++	// The far radio heard the call the host coded
++	CHECK(far.starts == 1 && far.ends == 1 && far.call.have_lsf && !far.call.late);
++	CHECK(strcmp(far.call.src, "N0CALL") == 0 && far.nvoice == N);
++	hotspot_m17_stats_t st;
++
++	hotspot_m17_get_stats(&st);
++	printf("hotspotM17 net call: %u frames on air, %u fill, %u bytes before the LSF\n", (unsigned)st.tx_frames,
++	       (unsigned)st.tx_fill, (unsigned)at);
++
++	// 6: 51 and 53 bytes: NAK 4
++	uint8_t p[50];
++
++	memset(p, 0, sizeof(p));
++	out_count = 0;
++	host(MMDVM_M17_STREAM, p, 48);
++	CHECK(nak_for(MMDVM_M17_STREAM, MMDVM_NAK_INVALID));
++	out_count = 0;
++	host(MMDVM_M17_STREAM, p, 50);
++	CHECK(nak_for(MMDVM_M17_STREAM, MMDVM_NAK_INVALID));
++}
++
++// The host's recorded frames go out as they are and the far radio decodes them: their call from OH6HL
++static void test_trace_call(void)
++{
++	start(MMDVM_MODE_BIT_M17);
++	set_mode(MMDVM_MODE_M17);
++	for (unsigned k = 0; k < 7; k++) {
++		m17_frame_to_modem(trace[k].cmd, trace[k].f);
++		run(k == 0 ? 10 : 40);
++	}
++	uint8_t eot[48];
++
++	m17_eot_frame(eot);
++	m17_frame_to_modem(MMDVM_M17_EOT, eot);
++	run(500);
++	int at = find(&prov[0], trace[0].f, 48, 0);
++
++	CHECK(at >= 0);
++	for (unsigned k = 0; at >= 0 && k < 7; k++) {
++		CHECK(memcmp(prov[0].cap + at + 48 * k, trace[k].f, 48) == 0);
++	}
++	CHECK(far.starts == 1 && strcmp(far.call.src, "OH6HL") == 0 && strcmp(far.call.dst, "OH6HL") == 0);
++	CHECK(far.nvoice == 6 && far.ends == 1);
++}
++
++// Test list 7: frames written past the space get NAK 5 (and the TX overflow flag once); nothing queued is lost
++static void test_full(void)
++{
++	uint8_t f[HOTSPOT_M17_RING + 1][48];
++	size_t n;
++	const uint8_t *s;
++
++	start(MMDVM_MODE_BIT_M17);
++	set_mode(MMDVM_MODE_M17);
++	make_lsf("N0CALL", M17_TYPE_VOICE(0));
++	m17_lsf_frame(lsf, f[0]);
++	for (unsigned k = 1; k <= HOTSPOT_M17_RING; k++) {
++		stream(k - 1, false, f[k]);
++	}
++	out_count = 0;
++	for (unsigned k = 0; k < HOTSPOT_M17_RING; k++) {
++		m17_frame_to_modem(k ? MMDVM_M17_STREAM : MMDVM_M17_LINK_SETUP, f[k]);
++	}
++	CHECK(out_count == 0);
++	s = status(&n);
++	CHECK(s[13] == 0);
++	m17_frame_to_modem(MMDVM_M17_STREAM, f[HOTSPOT_M17_RING]);
++	CHECK(nak_for(MMDVM_M17_STREAM, MMDVM_NAK_FULL));
++	s = status(&n);
++	CHECK(s[5] & MMDVM_STATUS_TX_OVERFLOW);
++	s = status(&n);
++	CHECK(!(s[5] & MMDVM_STATUS_TX_OVERFLOW));
++	run(1500);
++	int at = find(&prov[0], f[0], 48, 0);
++
++	CHECK(at >= 0);
++	for (unsigned k = 0; at >= 0 && k < HOTSPOT_M17_RING; k++) {
++		CHECK(memcmp(prov[0].cap + at + 48 * k, f[k], 48) == 0);
++	}
++	CHECK(find(&prov[0], f[HOTSPOT_M17_RING], 48, 0) < 0);
++}
++
++// Test list 9: the ring runs dry mid-call with no EoT: preamble frames for the hang, then off; the TX flag clears.
++// A frame that comes late inside the hang carries on in the same transmission
++static void test_dry(void)
++{
++	uint8_t f[48];
++	size_t n;
++	const uint8_t *s;
++	hotspot_m17_stats_t a, b;
++
++	start(MMDVM_MODE_BIT_M17);
++	set_mode(MMDVM_MODE_M17);
++	make_lsf("N0CALL", M17_TYPE_VOICE(0));
++	m17_lsf_frame(lsf, f);
++	hotspot_m17_get_stats(&a);
++	m17_frame_to_modem(MMDVM_M17_LINK_SETUP, f);
++	for (unsigned k = 0; k < 8; k++) {
++		stream(k, false, f);
++		m17_frame_to_modem(MMDVM_M17_STREAM, f);
++		run(40);
++	}
++	run(120);			// a late frame: the air waits on preamble frames
++	stream(8, false, f);
++	m17_frame_to_modem(MMDVM_M17_STREAM, f);
++	run(40);
++	CHECK(prov[0].keyups == 1 && prov[0].on);
++	run(1000);			// and then nothing more
++	s = status(&n);
++	CHECK(!(s[5] & MMDVM_STATUS_TX) && !prov[0].on && prov[0].keyups == 1 && prov[0].unkeys == 1);
++	hotspot_m17_get_stats(&b);
++	CHECK(b.tx_frames - a.tx_frames == 10 && b.tx_fill - a.tx_fill > HOTSPOT_M17_HANG_FRAMES);
++	// The far radio heard the frames before the gap (behind three preamble frames it lost the call, as any receiver
++	// whose flywheel is two frames would: the late frame is a late entry it can't complete alone)
++	CHECK(far.starts == 1 && far.nvoice >= 8);
++}
++
++// Test list 10: a packet (46 of preamble, 45, 47 x n, 49) goes out verbatim, no preamble of ours added. And a call
++// behind another without unkeying gets a preamble ahead of its LSF
++static void test_packet(void)
++{
++	uint8_t f[6][48];
++	hotspot_m17_stats_t a, b;
++
++	start(MMDVM_MODE_BIT_M17);
++	set_mode(MMDVM_MODE_M17);
++	memset(f[0], M17_PREAMBLE_BYTE, 48);
++	make_lsf("N0CALL", 0x0002);	// packet mode, data
++	m17_lsf_frame(lsf, f[1]);
++	for (unsigned k = 2; k < 5; k++) {
++		f[k][0] = 0x75;
++		f[k][1] = 0xFF;
++		for (unsigned i = 2; i < 48; i++) {
++			f[k][i] = (uint8_t)(k * 31 + i * 7);
++		}
++	}
++	m17_eot_frame(f[5]);
++	hotspot_m17_get_stats(&a);
++	out_count = 0;
++	m17_frame_to_modem(MMDVM_M17_STREAM, f[0]);
++	m17_frame_to_modem(MMDVM_M17_LINK_SETUP, f[1]);
++	for (unsigned k = 2; k < 5; k++) {
++		m17_frame_to_modem(MMDVM_M17_PACKET, f[k]);
++	}
++	m17_frame_to_modem(MMDVM_M17_EOT, f[5]);
++	CHECK(out_count == 0);
++	run(600);
++	int at = find(&prov[0], f[0], 48 * 6, 0);
++
++	CHECK(at >= 0);
++	hotspot_m17_get_stats(&b);
++	CHECK(b.tx_preambles == a.tx_preambles && prov[0].unkeys == 1);
++
++	// Back to back: call 2's LSF behind call 1's EoT while still keyed: a preamble frame between them
++	uint8_t c[4][48];
++
++	make_lsf("N0CALL", M17_TYPE_VOICE(0));
++	m17_lsf_frame(lsf, c[0]);
++	stream(0, true, c[1]);
++	m17_lsf_frame(lsf, c[2]);
++	m17_eot_frame(c[3]);
++	prov[0].cap_n = 0;
++	for (unsigned k = 0; k < 6; k++) {
++		m17_frame_to_modem(k == 0 || k == 3 ? MMDVM_M17_LINK_SETUP : (k == 2 || k == 5) ? MMDVM_M17_EOT : MMDVM_M17_STREAM,
++				   k == 0 || k == 3 ? c[0] : (k == 2 || k == 5) ? c[3] : c[1]);
++	}
++	run(800);
++	hotspot_m17_get_stats(&a);
++	CHECK(a.tx_preambles == b.tx_preambles + 1 && prov[0].keyups == 2);
++	at = find(&prov[0], c[3], 48, 0);
++	CHECK(at >= 0);
++	uint8_t pre[48];
++
++	memset(pre, M17_PREAMBLE_BYTE, 48);
++	CHECK(at >= 0 && memcmp(prov[0].cap + at + 48, pre, 48) == 0 && memcmp(prov[0].cap + at + 96, c[0], 48) == 0);
++}
++
++// The far radio sends a call of n stream frames; abort_after > 0 cuts its carrier after that many 30 ms steps
++static void far_call(unsigned nframes, unsigned abort_after)
++{
++	unsigned t = 0;
++
++	far.made = 2;
++	far.taken = 0;
++	CHECK(m17_engine_tx_prepare(&far.e) && m17_engine_tx_go(&far.e));
++	while (m17_engine_tx_state(&far.e) != AIR_TX_DONE && t < 3000) {
++		if (far.made < nframes && (t % 4) != 3) {
++			far.made++;
++		}
++		if (far.made >= nframes && far.taken >= nframes) {
++			m17_engine_tx_stop(&far.e);
++		}
++		run(30);
++		t++;
++		if (abort_after && t == abort_after) {
++			m17_engine_tx_abort(&far.e);
++		}
++	}
++	m17_engine_tx_clear(&far.e);
++	run(300);
++}
++
++// The uplink frames sent to the host since out_count was cleared, in order: their commands and flag bytes
++static int uplink(uint8_t *cmds, uint8_t *flags, int max)
++{
++	int n = 0;
++
++	for (int i = 0; i < out_count && n < max; i++) {
++		uint8_t c = out[i].b[2];
++
++		if (c >= MMDVM_M17_LINK_SETUP && c <= MMDVM_M17_EOT) {
++			cmds[n] = c;
++			flags[n] = out[i].len > 3 ? out[i].b[3] : 0xFF;
++			n++;
++		}
++	}
++	return n;
++}
++
++// Test list 11, 13: an LSF, 25 stream frames and an EoT heard in state 00: 45, 46 x 25 (sync flag 01, the frames as
++// sent), then 49 and no 48. Test list 12: the carrier cut mid-stream: two more 46 without a sync, then 48
++static void test_uplink(void)
++{
++	uint8_t cmds[64], flags[64];
++	int n;
++
++	start(MMDVM_MODE_BIT_M17);
++	out_count = 0;
++	far_call(25, 0);
++	n = uplink(cmds, flags, 64);
++	int sent = far.e.tx_fn;		// 25 and the closing frame the engine adds at the end of a transmission
++
++	CHECK(sent >= 25 && n == sent + 2);
++	CHECK(cmds[0] == MMDVM_M17_LINK_SETUP && flags[0] == 1);
++	for (int k = 1; k <= sent && k < n; k++) {
++		CHECK(cmds[k] == MMDVM_M17_STREAM && flags[k] == 1);
++	}
++	CHECK(n == sent + 2 && cmds[n - 1] == MMDVM_M17_EOT && flags[n - 1] == 0xFF);
++	CHECK(count_out(MMDVM_M17_LOST) == 0);
++
++	// The bytes: what the far radio coded, from its sync word
++	uint8_t want[48];
++	m17_lsf_t l = { .dst = m17_dest_encode("ALL"), .src = m17_addr_encode("N0CALL"), .type = M17_TYPE_VOICE(0) };
++
++	m17_lsf_pack(&l, lsf);
++	m17_lsf_frame(lsf, want);
++	for (int i = 0; i < out_count; i++) {
++		if (out[i].b[2] == MMDVM_M17_LINK_SETUP) {
++			CHECK(out[i].len == 52 && memcmp(out[i].b + 4, want, 48) == 0);
++		}
++		if (out[i].b[2] == MMDVM_M17_STREAM && out[i].len == 52) {
++			uint8_t d[M17_STREAM_BYTES];
++			m17_work_t w;
++			m17_stream_t s;
++
++			m17_stream_decode(out[i].b + 4, NULL, &w, &s);
++			pattern(s.fn & 0x7FFFu, d);
++			CHECK(s.lich_ok && s.errs == 0);
++			CHECK((s.fn & 0x7FFFu) >= far.taken || memcmp(s.data, d, sizeof(d)) == 0);
++		}
++	}
++
++	// 12: the carrier cut after 20 steps (600 ms: LSF and about 12 stream frames)
++	out_count = 0;
++	far_call(40, 20);
++	n = uplink(cmds, flags, 64);
++	CHECK(n >= 4 && cmds[n - 1] == MMDVM_M17_LOST);
++	CHECK(n >= 4 && cmds[n - 2] == MMDVM_M17_STREAM && flags[n - 2] == 0 && cmds[n - 3] == MMDVM_M17_STREAM &&
++	      flags[n - 3] == 0 && flags[n - 4] == 1);
++	CHECK(count_out(MMDVM_M17_EOT) == 0 && count_out(MMDVM_M17_LOST) == 1);
++
++	// A retune during a call heard: M17_LOST before the ACK, and nothing from before it after
++	static const uint8_t freq[14] = { 0x00, 0x50, 0x2E, 0xE5, 0x19, 0x50, 0x2E, 0xE5, 0x19, 0xFF, 0x40, 0x0E, 0xCF, 0x19 };
++	unsigned t = 0;
++
++	far.made = 40;
++	far.taken = 0;
++	CHECK(m17_engine_tx_prepare(&far.e) && m17_engine_tx_go(&far.e));
++	run(300);
++	CHECK(hotspot_m17_carrier());
++	out_count = 0;
++	host(MMDVM_SET_FREQ, freq, sizeof(freq));
++	CHECK(out_count == 2 && out[0].b[2] == MMDVM_M17_LOST && out[1].b[2] == MMDVM_ACK);
++	m17_engine_tx_abort(&far.e);
++	while (m17_engine_tx_state(&far.e) != AIR_TX_DONE && t++ < 10) {
++		run(30);
++	}
++	m17_engine_tx_clear(&far.e);
++	run(300);
++	CHECK(prov[0].open && prov[0].opens == 2);	// the session opened again after the retune
++}
++
++// Test list 14 (as far as this version goes): DMR and M17 both enabled. DMR holds the radio in idle; SET_MODE 07
++// hands it to M17 for a network call, SET_MODE 00 gives it back once the transmission is over. M17 data in idle also
++// switches to M17
++static void test_dmr_and_m17(void)
++{
++	uint8_t f[48];
++	size_t n;
++	const uint8_t *s;
++	uint8_t dmr[34];
++
++	start(MMDVM_MODE_BIT_DMR | MMDVM_MODE_BIT_M17);
++	s = status(&n);
++	CHECK(n == 14 && s[3] == (MMDVM_MODE_BIT_DMR | MMDVM_MODE_BIT_M17) && s[8] > 0 && s[13] > 0);
++	CHECK(!hotspot_m17_on() && m.started && !prov[0].open);
++
++	set_mode(MMDVM_MODE_M17);
++	CHECK(hotspot_m17_on() && !m.started && prov[0].open);
++	s = status(&n);
++	CHECK(s[4] == MMDVM_MODE_M17 && s[8] == 0 && s[13] > 0);
++	memset(dmr, 0, sizeof(dmr));
++	out_count = 0;
++	host(MMDVM_DMR_DATA2, dmr, sizeof(dmr));
++	CHECK(nak_for(MMDVM_DMR_DATA2, MMDVM_NAK_WRONG_MODE));
++
++	make_lsf("N0CALL", M17_TYPE_VOICE(0));
++	m17_lsf_frame(lsf, f);
++	m17_frame_to_modem(MMDVM_M17_LINK_SETUP, f);
++	stream(0, true, f);
++	m17_frame_to_modem(MMDVM_M17_STREAM, f);
++	m17_eot_frame(f);
++	m17_frame_to_modem(MMDVM_M17_EOT, f);
++	set_mode(MMDVM_MODE_IDLE);	// too early: what is queued is dropped, the air ends cleanly
++	run(600);
++	CHECK(!hotspot_m17_on() && m.started && !prov[0].open && m.starts == 2);
++	s = status(&n);
++	CHECK(s[4] == MMDVM_MODE_IDLE && s[8] > 0 && !(s[5] & MMDVM_STATUS_TX));
++
++	// Network call again, its frames left to go out before SET_MODE 00
++	set_mode(MMDVM_MODE_M17);
++	make_lsf("N0CALL", M17_TYPE_VOICE(0));
++	m17_lsf_frame(lsf, f);
++	m17_frame_to_modem(MMDVM_M17_LINK_SETUP, f);
++	for (unsigned k = 0; k < 6; k++) {
++		stream(k, k == 5, f);
++		m17_frame_to_modem(MMDVM_M17_STREAM, f);
++		run(40);
++	}
++	m17_eot_frame(f);
++	m17_frame_to_modem(MMDVM_M17_EOT, f);
++	run(600);
++	CHECK(far.starts >= 1 && far.nvoice == 6);
++	set_mode(MMDVM_MODE_IDLE);
++	run(20);
++	CHECK(!hotspot_m17_on() && m.started && m.starts == 3);
++
++	// M17 data in idle: to M17 as the reference modems do
++	out_count = 0;
++	m17_lsf_frame(lsf, f);
++	m17_frame_to_modem(MMDVM_M17_LINK_SETUP, f);
++	CHECK(out_count == 0 && hotspot_m17_on());
++	s = status(&n);
++	CHECK(s[4] == MMDVM_MODE_M17);
++
++	// DMR mode (02) refuses M17 data
++	set_mode(MMDVM_MODE_IDLE);
++	run(800);
++	set_mode(MMDVM_MODE_DMR);
++	run(20);
++	out_count = 0;
++	m17_frame_to_modem(MMDVM_M17_STREAM, f);
++	CHECK(nak_for(MMDVM_M17_STREAM, MMDVM_NAK_WRONG_MODE) && !hotspot_m17_on());
++}
++
++// The host goes away while M17 holds the radio: the session closes and the radio core gets the radio back
++static void test_end(void)
++{
++	start(MMDVM_MODE_BIT_M17);
++	CHECK(hotspot_m17_on() && prov[0].open);
++	leaves = 0;
++	mmdvm_end();
++	CHECK(!hotspot_m17_on() && !prov[0].open && leaves == 1 && !hotspot_running());
++	// A new session starts on DMR and takes the radio for M17 again
++	start(MMDVM_MODE_BIT_M17);
++	CHECK(hotspot_m17_on() && prov[0].open && hotspot_running());
++}
++
++int main(void)
++{
++	test_trace_frames();
++	test_setup();
++	test_net_call();
++	test_trace_call();
++	test_full();
++	test_dry();
++	test_packet();
++	test_uplink();
++	test_dmr_and_m17();
++	test_end();
++	if (failures == 0) {
++		printf("hotspotM17Test: all passed\n");
++	}
++	return failures != 0;
++}
