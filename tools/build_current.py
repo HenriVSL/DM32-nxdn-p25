@@ -287,6 +287,8 @@ def prepare(tree, dstar=False):
 	run('git', 'apply', '--binary', PATCH_DIR / 'stub-entry-span-in-use.patch', cwd=tree)
 	# Codec 2 3200 integer decoder (CODEC2_FIXED_3200_DEC): M17 receive without soft float, codec2_create without FFT setup
 	run('git', 'apply', '--binary', PATCH_DIR / 'm17-codec2-fixed-decoder.patch', cwd=tree)
+	# The integer decoder's lookup tables copied into its state (SRAM): table reads from XIP flash missed the cache
+	run('git', 'apply', '--binary', PATCH_DIR / 'm17-codec2-ram-tables.patch', cwd=tree)
 	run('git', 'submodule', 'update', '--init', '--depth=1', 'third_party/FreeRTOS-Kernel', cwd=tree)
 
 

@@ -1,0 +1,178 @@
+--- a/core/codec2/codec2_fixed_3200_dec.c
++++ b/core/codec2/codec2_fixed_3200_dec.c
+@@ -42,7 +42,7 @@
+ #endif
+ 
+ // cos(2*pi*i/1024), Q15 (32767 is 1)
+-static const int32_t cos_q15[1024] = {
++static const int32_t cos_q15_rom[1024] = {
+ 	32767, 32766, 32765, 32761, 32757, 32752, 32745, 32737, 32728, 32717, 32705, 32692, 32678, 32663, 32646, 32628,
+ 	32609, 32589, 32567, 32545, 32521, 32495, 32469, 32441, 32412, 32382, 32351, 32318, 32285, 32250, 32213, 32176,
+ 	32137, 32098, 32057, 32014, 31971, 31926, 31880, 31833, 31785, 31736, 31685, 31633, 31580, 31526, 31470, 31414,
+@@ -109,7 +109,7 @@
+ 	32609, 32628, 32646, 32663, 32678, 32692, 32705, 32717, 32728, 32737, 32745, 32752, 32757, 32761, 32765, 32766
+ };
+ // cos(2*pi*i/1024) in the low 16 bits and sin in the high 16, Q15: one load for both in the DFTs
+-static const int32_t cs_q15[1024] = {
++static const int32_t cs_q15_rom[1024] = {
+ 	32767, 13205502, 26378237, 39550969, 52723701, 65896432, 79069161, 92241889,
+ 	105414616, 118587341, 131694529, 144867252, 157974438, 171147159, 184254342, 197427060,
+ 	210534241, 223641421, 236748599, 249790241, 262897417, 275939055, 289046229, 302087865,
+@@ -371,7 +371,7 @@
+ 	-1073741824
+ };
+ // log2(1 + i/256), Q16
+-static const uint32_t log2_q16[257] = {
++static const uint32_t log2_q16_rom[257] = {
+ 	0, 369, 736, 1102, 1466, 1829, 2190, 2551, 2909, 3267, 3623, 3978,
+ 	4331, 4683, 5034, 5384, 5732, 6079, 6425, 6769, 7112, 7454, 7795, 8134,
+ 	8473, 8810, 9146, 9480, 9814, 10146, 10477, 10807, 11136, 11464, 11791, 12116,
+@@ -396,7 +396,7 @@
+ 	64794, 64980, 65166, 65351, 65536
+ };
+ // 2^(i/256), Q30
+-static const uint32_t exp2_q30[257] = {
++static const uint32_t exp2_q30_rom[257] = {
+ 	1073741824, 1076653033, 1079572136, 1082499153, 1085434106, 1088377016, 1091327906, 1094286796,
+ 	1097253708, 1100228665, 1103211687, 1106202798, 1109202018, 1112209370, 1115224875, 1118248556,
+ 	1121280436, 1124320536, 1127368878, 1130425485, 1133490379, 1136563583, 1139645120, 1142735011,
+@@ -432,7 +432,7 @@
+ 	2147483648
+ };
+ // atan(i/256) in turns, Q32
+-static const uint32_t atan_q32[257] = {
++static const uint32_t atan_q32_rom[257] = {
+ 	0, 2670163, 5340245, 8010164, 10679838, 13349187, 16018129, 18686582,
+ 	21354465, 24021698, 26688200, 29353889, 32018685, 34682507, 37345276, 40006910,
+ 	42667331, 45326458, 47984212, 50640513, 53295284, 55948444, 58599915, 61249621,
+@@ -475,6 +475,10 @@
+ 	598691, 632708, 666724, 700741, 734757, 768774, 802790, 836807
+ };
+ 
++// The tables the inner loops read, from the copy codec2_fixed_3200_dec_init puts in the decoder's state: on an MCU
++// running from XIP flash, scattered table reads miss the cache and cost more than the arithmetic around them
++static const struct codec2_fixed_tabs *tab;
++
+ // (a*c) >> 15 without a 64-bit product, while (a >> 15) * c fits in 32 bits
+ static inline int32_t mulw(int32_t a, int32_t c)
+ {
+@@ -493,7 +497,7 @@
+ 	uint32_t y = x << (31 - msb);
+ 	unsigned i = (y >> 23) & 255, f = (y >> 15) & 255;
+ 
+-	return (msb << 16) + (int32_t)(log2_q16[i] + (((log2_q16[i + 1] - log2_q16[i]) * f) >> 8));
++	return (msb << 16) + (int32_t)(tab->log2_q16[i] + (((tab->log2_q16[i + 1] - tab->log2_q16[i]) * f) >> 8));
+ }
+ 
+ // 2^(v/65536) * 2^q, rounded down, 0 when it underflows; the caller keeps it under 2^31
+@@ -501,7 +505,7 @@
+ {
+ 	int n = (v >> 16) + q;
+ 	unsigned f = (unsigned)v & 0xffff, i = f >> 8, r = f & 255;
+-	uint32_t m = exp2_q30[i] + (((exp2_q30[i + 1] - exp2_q30[i]) * r) >> 8);
++	uint32_t m = tab->exp2_q30[i] + (((tab->exp2_q30[i + 1] - tab->exp2_q30[i]) * r) >> 8);
+ 
+ 	if (n < -1)
+ 		return 0;
+@@ -540,7 +544,8 @@
+ 	int swap = ay > ax;
+ 	uint32_t t = swap ? (ax << 16) / ay : (ay << 16) / ax;	// 0..65536
+ 	unsigned i = t >> 8, f = t & 255;
+-	uint32_t a = i >= 256 ? atan_q32[256] : atan_q32[i] + (((atan_q32[i + 1] - atan_q32[i]) * f) >> 8);
++	const uint32_t *at = tab->atan_q32;
++	uint32_t a = i >= 256 ? at[256] : at[i] + (((at[i + 1] - at[i]) * f) >> 8);
+ 	if (swap)
+ 		a = (1u << 30) - a;
+ 	if (x < 0)
+@@ -658,7 +663,7 @@
+ 
+ 		for (int k = 1; k <= LPC; k++) {
+ 			idx = (idx + 8 * j) & 1023;
+-			int32_t v = cs_q15[idx];
++			int32_t v = tab->cs_q15[idx];
+ 			wr += (wq[k] * (int16_t)v) >> 4;
+ 			wi -= (wq[k] * (v >> 16)) >> 4;
+ 		}
+@@ -675,11 +680,11 @@
+ 
+ 		for (int k = 1; k <= LPC; k += 2) {
+ 			idx = (idx + step) & 1023;
+-			int32_t v = cs_q15[idx];
++			int32_t v = tab->cs_q15[idx];
+ 			or_ += (a16[k] * (int16_t)v) >> 3;
+ 			oi -= (a16[k] * (v >> 16)) >> 3;
+ 			idx = (idx + step) & 1023;
+-			v = cs_q15[idx];
++			v = tab->cs_q15[idx];
+ 			er += (a16[k + 1] * (int16_t)v) >> 3;
+ 			ei -= (a16[k + 1] * (v >> 16)) >> 3;
+ 		}
+@@ -828,7 +833,7 @@
+ 		uint32_t t0 = th0[h], t1 = th0[h + 1], s0 = step[h], s1 = step[h + 1];
+ 
+ 		for (int k = 0; k < 158; k++) {
+-			acc[k] += ((a0 * cos_q15[t0 >> 22]) >> 7) + ((a1 * cos_q15[t1 >> 22]) >> 7);
++			acc[k] += ((a0 * tab->cos_q15[t0 >> 22]) >> 7) + ((a1 * tab->cos_q15[t1 >> 22]) >> 7);
+ 			t0 += s0;
+ 			t1 += s1;
+ 		}
+@@ -838,7 +843,7 @@
+ 		uint32_t t0 = th0[n - 1], s0 = step[n - 1];
+ 
+ 		for (int k = 0; k < 158; k++) {
+-			acc[k] += (a0 * cos_q15[t0 >> 22]) >> 7;
++			acc[k] += (a0 * tab->cos_q15[t0 >> 22]) >> 7;
+ 			t0 += s0;
+ 		}
+ 	}
+@@ -1004,6 +1009,11 @@
+ 	d->prev_wo_bits = wo_float[0];
+ 	d->rand = 1;
+ 	d->tail_exp = -128;
++	memcpy(d->tab.cos_q15, cos_q15_rom, sizeof cos_q15_rom);
++	memcpy(d->tab.cs_q15, cs_q15_rom, sizeof cs_q15_rom);
++	memcpy(d->tab.log2_q16, log2_q16_rom, sizeof log2_q16_rom);
++	memcpy(d->tab.exp2_q30, exp2_q30_rom, sizeof exp2_q30_rom);
++	memcpy(d->tab.atan_q32, atan_q32_rom, sizeof atan_q32_rom);
+ }
+ 
+ void codec2_fixed_3200_decode(struct codec2_fixed_dec *d, short speech[], const unsigned char *bits)
+@@ -1014,6 +1024,7 @@
+ 	int32_t le[2];
+ 	int16_t lsp[2][LPC];
+ 
++	tab = &d->tab;
+ 	voiced[0] = unpack(bits, &nbit, 1);
+ 	voiced[1] = unpack(bits, &nbit, 1);
+ 	int wo_index = unpack(bits, &nbit, WO_BITS);
+--- a/core/codec2/codec2_fixed_3200_dec.h
++++ b/core/codec2/codec2_fixed_3200_dec.h
+@@ -4,7 +4,17 @@
+ #include <stdint.h>
+ 
+ // The integer 3200 bit/s decoder's state (codec2_fixed_3200_dec.c): what the reference decoder keeps between frames
++// RAM copies of the lookup tables the inner loops read (11 KB)
++struct codec2_fixed_tabs {
++	int32_t cos_q15[1024];	// cos(2*pi*i/1024), Q15
++	int32_t cs_q15[1024];	// cos in the low 16 bits, sin in the high 16, Q15
++	uint32_t log2_q16[257];
++	uint32_t exp2_q30[257];
++	uint32_t atan_q32[257];
++};
++
+ struct codec2_fixed_dec {
++	struct codec2_fixed_tabs tab;
+ 	int32_t tail[79];	// overlap-add tail of the last 10 ms synthesis: tail * 2^tail_exp / 80 samples
+ 	int32_t tail_exp;
+ 	int32_t prev_le;	// last frame's energy, log2, Q16
+--- a/core/m17/m17_voice.h
++++ b/core/m17/m17_voice.h
+@@ -33,7 +33,7 @@
+ #define M17_VOICE_LEAD		1	// blocks of silence after that, the margin for the next stream frame
+ #define M17_VOICE_TX_QUEUE	4	// stream frames (two Codec 2 frames each) waiting for the engine, power of two
+ #ifndef M17_VOICE_ARENA
+-#define M17_VOICE_ARENA		31744	// bytes for Codec 2's state (m17VoiceTest, 64-bit host: 4928 integer, 30752 float)
++#define M17_VOICE_ARENA		31744	// bytes for Codec 2's state (m17VoiceTest, 64-bit host: 16200 integer, 30752 float)
+ #endif
+ // The PCM cadence is 20 ms. Leave 2 ms per block for scheduling and modem work.
+ #define M17_VOICE_BUDGET_US	18000u
