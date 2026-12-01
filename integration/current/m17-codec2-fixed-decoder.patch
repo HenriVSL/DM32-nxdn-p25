@@ -1499,7 +1499,7 @@ index 0000000..e4f8434
 +++ b/tests/host/codec2FixedDecTest.c
 @@ -0,0 +1,315 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
-+// Copyright (c) 2026 lyra XE1POC
++// Copyright (c) 2026 Henri Lavikainen OH6HL
 +// The integer Codec 2 3200 decoder (core/codec2/codec2_fixed_3200_dec.c) against the floating-point reference decoder
 +// (Codec 2 built without CODEC2_FIXED_3200_DEC), frame by frame on the same bits: synthetic voices through the
 +// encoder, the engine's silence frame and random frames. Both get the same random phases (codec2_srand and the
