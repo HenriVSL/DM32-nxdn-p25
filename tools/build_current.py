@@ -291,6 +291,8 @@ def prepare(tree, dstar=False):
 	run('git', 'apply', '--binary', PATCH_DIR / 'm17-codec2-ram-tables.patch', cwd=tree)
 	# MMDVM hotspot as an M17 modem (CONFIG_HOTSPOT_M17): host-coded frames on air, raw frames up, no FEC in the radio
 	run('git', 'apply', '--binary', PATCH_DIR / 'hotspot-m17.patch', cwd=tree)
+	# M17 hotspot: screen shows M17, the CAN and last call from each LSF; RX locks only on LSF or confirmed stream sync
+	run('git', 'apply', '--binary', PATCH_DIR / 'hotspot-m17-screen.patch', cwd=tree)
 	run('git', 'submodule', 'update', '--init', '--depth=1', 'third_party/FreeRTOS-Kernel', cwd=tree)
 
 
